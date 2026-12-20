@@ -1,0 +1,51 @@
+import { store } from '../native.js';
+// Where the workout tab saves, and the check every saved or restored copy goes through. No page access in here.
+export const workoutKey = 'graphite.workout.v1';
+export const GOALS = ['Maintaining', 'Bulking', 'Cutting', 'Build Strength'], LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
+export const MUS = { chest: 'Chest', abs: 'Abs', obliques: 'Obliques', lats: 'Lats', midback: 'Middle Back', traps: 'Traps', lowerback: 'Lower Back', neck: 'Neck', shoulders: 'Shoulders', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', glutes: 'Glutes', abductors: 'Outer Hips', quads: 'Quads', hamstrings: 'Hamstrings', adductors: 'Inner Thighs', calves: 'Calves', shins: 'Shins' };
+export const EQUIP = [['Free weights', ['Barbell', 'Dumbbell', 'Kettlebell', 'EZ bar']], ['Machines', ['Machine', 'Cable']], ['Small kit', ['Bands', 'Medicine ball', 'Exercise ball', 'Foam roller', 'Other']]];
+export const PATTERNS = ['Squat / Lunge Pattern', 'Hinge Pattern', 'Horizontal Push', 'Vertical Push', 'Horizontal Pull', 'Vertical Pull', 'Rotate / Twist', 'Anti-Rotate', 'Locomotion', 'Jump / Land', 'Olympic Lift', 'Isolation', 'Stretch / Mobility'];
+export const RT = [['wr', 'Weight and Reps'], ['r', 'Reps'], ['rd', 'Reps and Duration'], ['d', 'Duration'], ['c', 'Duration-based Cardio', 'with distance and kcal']];
+// A saved workout takes its id from when it started, so ending the same one twice can never log it twice.
+export const runId = start => 'w' + start;
+export const blankWorkout = () => ({ v: 1, plans: [], cur: null, sel: null, log: [], notes: {}, goals: {}, favs: [], custom: [], weights: {}, run: null, auto: 45, keep: true });
+
+// ---------- checking ----------
+// A broken shape throws. A small odd value (a goal name, a number) falls back, so one bad field never costs the whole log.
+const need = ok => { if (!ok) throw new Error('This is not valid workout data.'); };
+const isObj = x => !!x && typeof x === 'object' && !Array.isArray(x);
+const list = (x, fn) => { need(Array.isArray(x)); return x.map(fn); }, map = (x, fn) => { need(isObj(x)); return Object.fromEntries(Object.entries(x).map(([k, v]) => [str(k, 120), fn(v, k)])); };
+const str = (x, max) => { need(typeof x === 'string'); return x.slice(0, max); }, id = x => { need(typeof x === 'string' && /^[\w-]{1,60}$/.test(x)); return x; }, link = x => x == null ? null : id(x);
+const num = (x, max = 99999) => typeof x === 'number' && x >= 0 ? Math.min(x, max) : undefined, one = (x, l) => l.includes(x) ? x : l[0];
+const whole = (x, max) => Math.round(num(x, max) ?? 0), opt = o => Object.fromEntries(Object.entries(o).filter(e => e[1] !== undefined));
+const date = x => { need(typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) && !isNaN(new Date(x + 'T12:00'))); return x; };
+const set = s => { need(isObj(s)); return opt({ t: ['N', 'W', 'D', 'F'].includes(s.t) ? s.t : undefined, w: num(s.w), r: num(s.r), s: num(s.s), m: num(s.m), km: num(s.km), kc: num(s.kc), rest: num(s.rest), iv: num(s.iv), done: s.done === true || undefined }); };
+const sets = x => { const l = list(x, set); need(l.length); return l; };
+const exercise = e => { need(isObj(e)); return opt({ id: id(e.id), x: str(e.x, 120), sets: sets(e.sets), ss: e.ss === true || undefined }); };
+const day = d => { need(isObj(d)); return opt({ id: id(d.id), name: str(d.name, 80), day: Number.isInteger(d.day) && d.day >= 0 && d.day < 7 ? d.day : null, ex: list(d.ex, exercise), rest: d.rest === true || undefined }); };
+const plan = p => { need(isObj(p)); return { id: id(p.id), name: str(p.name, 80), type: one(p.type, ['week', 'num']), goal: one(p.goal, GOALS), level: one(p.level, LEVELS), note: str(p.note ?? '', 600), days: list(p.days, day) }; };
+const logged = l => { need(isObj(l)); return { id: id(l.id), plan: link(l.plan), day: link(l.day), date: date(l.date), at: num(l.at, 1e14) ?? 0, name: str(l.name, 80), dur: whole(l.dur, 1e9), ex: list(l.ex, e => { need(isObj(e)); return { x: str(e.x, 120), sets: sets(e.sets) }; }) }; };
+const kit = ['Body weight', ...EQUIP.flatMap(e => e[1])];
+const own = c => { need(isObj(c)); const p = list(c.p, m => m).filter(m => Object.hasOwn(MUS, m)); need(p.length); return { id: id(c.id), name: str(c.name, 100), eq: kit.includes(c.eq) ? c.eq : 'Other', p, s: list(c.s ?? [], m => m).filter(m => Object.hasOwn(MUS, m)), pt: PATTERNS.includes(c.pt) ? c.pt : 'Isolation', rt: one(c.rt, RT.map(r => r[0])), url: typeof c.url === 'string' && /^https?:\/\/\S+\.\S+/i.test(c.url) ? c.url.slice(0, 300) : '', how: list(c.how ?? [], x => str(x, 1500)) }; };
+const until = q => isObj(q) && num(q.until, 1e14) && num(q.total) ? { until: q.until, total: num(q.total) } : null;
+function running(r) {
+  if (r == null) return null; need(isObj(r)); const ex = list(r.ex, exercise); if (!ex.length) return null; const rest = until(r.rest);
+  return opt({ day: link(r.day), plan: link(r.plan), name: str(r.name, 80), start: num(r.start, 1e14) ?? Date.now(), i: Math.min(whole(r.i, 999), ex.length - 1), ex, auto: r.auto === true, work: until(r.work), rest: rest && opt({ ...rest, from: link(r.rest.from), j: whole(r.rest.j, 999), ch: r.rest.ch === true || undefined }), norest: r.norest === true || undefined });
+}
+export function validWorkout(x) {
+  need(isObj(x) && x.v === 1); const b = blankWorkout(), w = { ...b, ...x }, weights = l => list(l, v => num(v)).filter(v => v > 0);
+  return {
+    v: 1, plans: list(w.plans, plan), cur: link(w.cur), sel: link(w.sel), log: list(w.log, logged),
+    notes: map(w.notes, l => list(l, n => { need(isObj(n)); return { id: id(n.id), d: date(n.d), t: str(n.t, 300) }; })), goals: opt(map(w.goals, g => num(g) || undefined)), favs: list(w.favs, f => str(f, 120)), custom: list(w.custom, own),
+    weights: Object.fromEntries(Object.entries(map(w.weights, g => { need(isObj(g)); return { all: weights(g.all), on: weights(g.on) }; })).filter(([k, g]) => kit.includes(k) && g.on.length)),
+    run: running(w.run), auto: Math.min(3600, Math.max(5, whole(w.auto, 3600) || b.auto)), keep: w.keep !== false
+  };
+}
+// Data that fails the check is copied to its own key first, because the next save replaces it.
+export let damaged = '';
+export function readWorkout() {
+  let raw; try { raw = store.getItem(workoutKey); return raw ? validWorkout(JSON.parse(raw)) : blankWorkout(); } catch {
+    if (raw) try { damaged = 'lost'; store.setItem(workoutKey + '.damaged', raw); damaged = 'kept'; } catch { /* no room for a copy */ }
+    return blankWorkout();
+  }
+}

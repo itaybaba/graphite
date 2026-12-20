@@ -1,0 +1,73 @@
+import {build} from 'esbuild';
+import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
+import {createServer} from 'node:http';
+import {createHash} from 'node:crypto';
+import {pathToFileURL} from 'node:url';
+
+// Keep the preview portable. All UI, fonts and scripts travel in one HTML file.
+const source = async file => readFile(file, 'utf8');
+// The exercise steps leave the code and travel as plain text in the page, so starting the app never has to read them.
+let steps = [];
+const lean = {name:'lean-exercises', setup(b) {
+  b.onLoad({filter:/workout[\\/]exercises\.js$/}, async args=>{
+    const {EX} = await import(pathToFileURL(args.path).href);
+    steps = EX.map(e=>e[6]);
+    return {contents:'export const EX = JSON.parse('+JSON.stringify(JSON.stringify(EX.map(e=>e.slice(0,6))))+');', loader:'js'};
+  });
+}};
+const output = await build({
+  plugins: [lean],
+  entryPoints: ['src/main.jsx'], jsx: 'automatic', bundle: true, minify: true,
+  loader: {'.css':'text'}, write: false, target: ['chrome100','safari16'], legalComments: 'none',
+  define: {'process.env.NODE_ENV': '"production"'}
+});
+const font = await readFile('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');
+const css = (await source('src/styles.css')).replace('INTER_WOFF',font.toString('base64'));
+const licenses = await Promise.all(['react','react-dom','scheduler','lucide-react','@fontsource-variable/inter']
+  .map(async name => name+'\n'+await source('node_modules/'+name+'/LICENSE')));
+licenses.push('react-native-body-highlighter (muscle map shapes)\n'+await source('src/workout/body-LICENSE.txt'));
+const page = id => `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#09090b">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23171719'/%3E%3Cpath d='M17 46a20 20 0 1 1 30 0' fill='none' stroke='white' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='33' r='7' fill='%23ff974a'/%3E%3C/svg%3E">
+<title>Graphite · Food</title>
+<meta name="graphite-build" content="${id}">
+<style>${css}</style>
+<script>document.fonts.load('16px Inter') // start on the font now, so the first screen is drawn once, in the right font</script>
+</head>
+<body><div id="root"></div><noscript>Turn on JavaScript to open your food log.</noscript>
+<script type="application/json" id="graphite-steps">${JSON.stringify(steps).replaceAll('<','\\u003c')}</script>
+<script>${output.outputFiles[0].text.replaceAll('</script','<\\/script')}</script>
+<!-- ${licenses.join('\n').replaceAll('-->', '-- >')} -->
+</body></html>`;
+// The build id changes whenever anything in the page does. The app compares it with the server's to know about an update.
+const html = page(createHash('sha256').update(page('')).digest('hex').slice(0,12));
+await mkdir('dist',{recursive:true});
+await writeFile('dist/index.html',html);
+// The Graphite server (app, sync and MCP) as one file that runs with plain Node, next to the page it serves.
+const hub = await build({
+  entryPoints: ['hub/server.js'], bundle: true, minify: true, platform: 'node', format: 'esm', target: 'node20', legalComments: 'none', write: false, metafile: true,
+  outfile: 'dist/graphite-hub.mjs', banner: {js: "#!/usr/bin/env node\nimport {createRequire as __cr} from 'node:module'; const require = __cr(import.meta.url);"}
+});
+// The licenses of every package that ended up inside it go along, at the end of the file.
+const used = [...new Set(Object.keys(hub.metafile.inputs).map(f=>/^(?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+)\//.exec(f)?.[0]).filter(Boolean))].sort();
+const notices = [];
+for (const dir of used) {
+  const file = (await readdir(dir)).find(f=>/^licen[sc]e/i.test(f));
+  notices.push(dir.replace(/^.*node_modules\//,'').replace(/\/$/,'')+'\n'+(file ? await source(dir+file) : 'License: '+JSON.parse(await source(dir+'package.json')).license));
+}
+await writeFile('dist/graphite-hub.mjs', hub.outputFiles[0].text.replace(/^#![^\n]*\n(?=#!)/,'')+'\n/*\n'+notices.join('\n\n').replaceAll('*/','* /')+'\n*/\n');
+if (process.argv.includes('--serve')) {
+  const port = Number(process.env.PORT || 4187);
+  createServer(async (req,res) => {
+    if (req.url.split('?')[0] !== '/') return res.writeHead(404).end();
+    res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+    res.end(await readFile('dist/index.html'));
+  }).listen(port,'127.0.0.1',()=>console.log('Graphite ready at http://127.0.0.1:'+port+'/'));
+}
+

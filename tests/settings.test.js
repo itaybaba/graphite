@@ -1,0 +1,76 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {currentMeal, defaultPreferences, initialGoals, makeBackup, meals,
+  portionOf, readBackup, readData, weekDates, weekOf, weekdays} from '../src/log.js';
+import {microGoal, micros} from '../src/nutrients.js';
+import {blankWorkout, validWorkout} from '../src/workout/store.js';
+
+test('the week start changes which entries count, including across a year boundary',()=>{
+  const key='2026-01-01';
+  const log=[{date:'2025-12-28',Calories:120},{date:'2026-01-04',Calories:240}];
+  assert.equal(weekDates(key)[0],'2025-12-29');
+  assert.equal(weekOf(key,log,'Sunday')[0].sums.Calories,120);
+  assert.equal(weekOf(key,log,'Monday')[6].sums.Calories,240);
+  for (const day of weekdays) {
+    const dates=weekDates(key,day);
+    assert.equal(dates.length,7);
+    assert.ok(dates.includes(key));
+    assert.equal(weekdays[new Date(dates[0]+'T12:00:00').getDay()],day);
+  }
+});
+
+test('Quick Add respects a fixed meal and automatic always returns a meal',()=>{
+  for (const meal of meals) assert.equal(currentMeal(meal),meal);
+  assert.ok(meals.includes(currentMeal('Automatic')));
+});
+
+const saved = {name:'Test',Calories:60,Iron:0,'Vitamin C':1.5,id:'saved'};
+const data = {
+  log:[{...portionOf(saved,.5),id:'entry',meal:'Dinner',date:'2026-03-25'}],
+  saved:[saved],goals:{...initialGoals,Protein:112},
+  preferences:{...defaultPreferences,weekStart:'Sunday',reduceMotion:true}
+};
+
+test('backup round trip preserves values, servings and preferences',()=>{
+  assert.deepEqual(readBackup(makeBackup({...data,temporary:true})),data);
+});
+
+test('a backup carries workouts, and an older one without them has none to restore',()=>{
+  const workout={...blankWorkout(),keep:false};
+  const {workout:restored,...food}=readBackup(makeBackup(data,workout));
+  assert.deepEqual(restored,validWorkout(workout));
+  assert.deepEqual(food,data);
+  assert.equal('workout' in readBackup(makeBackup(data)),false);
+});
+
+test('a saved start page of Weekly opens Workout, in storage and in a backup',()=>{
+  const old={...data,preferences:{...data.preferences,startPage:'Weekly'}};
+  const moved={...data.preferences,startPage:'Workout'};
+  assert.deepEqual(readBackup(makeBackup(old)).preferences,moved);
+  globalThis.localStorage={getItem:()=>JSON.stringify(old)};
+  try { assert.deepEqual(readData(),{...data,preferences:moved}); }
+  finally { delete globalThis.localStorage; }
+});
+
+test('micronutrient targets keep only valid changes, in storage and in a backup',()=>{
+  const mine={...data,microGoals:{Iron:8,'Vitamin C':200}};
+  assert.deepEqual(readBackup(makeBackup(mine)),mine);
+  assert.equal(microGoal(mine.microGoals,micros.find(n=>n.key==='Iron')),8);
+  for (const n of micros) assert.equal(microGoal(undefined,n),n.dv);
+  globalThis.localStorage={getItem:()=>JSON.stringify({...data,microGoals:{Iron:8,Zinc:0,Copper:'x',Calcium:1300,Other:4}})};
+  try { assert.deepEqual(readData(),{...data,microGoals:{Iron:8}}); }
+  finally { delete globalThis.localStorage; }
+});
+
+test('malformed backups cannot be restored',()=>{
+  for (const patch of [
+    {format:'wrong'},{goals:{}},{log:[...data.log,...data.log]},
+    {log:[{...data.log[0],date:'2026-02-31'}]},
+    {log:[{...data.log[0],perServing:{Calories:'one'}}]},
+    {preferences:{...data.preferences,startPage:'Unknown'}},
+    {microGoals:{Iron:0}},{microGoals:{Other:4}},{microGoals:null},
+    {workout:null},{workout:'none'},{workout:{...blankWorkout(),plans:'none'}}
+  ]) {
+    assert.throws(()=>readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),...patch})));
+  }
+});
