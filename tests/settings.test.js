@@ -52,6 +52,15 @@ test('a saved start page of Weekly opens Workout, in storage and in a backup',()
   finally { delete globalThis.localStorage; }
 });
 
+test('a saved start page of Saved falls back to the default and keeps everything else, in storage and in a backup',()=>{
+  const old={...data,preferences:{...data.preferences,startPage:'Saved'}};
+  assert.deepEqual(readBackup(makeBackup(old)),data);
+  assert.deepEqual(preferencesFor(old.preferences),data.preferences);
+  globalThis.localStorage={getItem:()=>JSON.stringify(old)};
+  try { assert.deepEqual(readData(),data); }
+  finally { delete globalThis.localStorage; }
+});
+
 test('micronutrient targets keep only valid changes, in storage and in a backup',()=>{
   const mine={...data,microGoals:{Iron:8,'Vitamin C':200}};
   assert.deepEqual(readBackup(makeBackup(mine)),mine);
@@ -79,13 +88,14 @@ test('slider settings are off by default, keep valid steps, and an older backup 
   assert.equal(defaultPreferences.sliders,false);
   assert.equal(defaultPreferences.calorieStep,10);
   assert.equal(defaultPreferences.gramStep,1);
-  const on={...data,preferences:{...data.preferences,sliders:true,calorieStep:25,gramStep:5}};
+  assert.equal(defaultPreferences.wheelSound,true);
+  const on={...data,preferences:{...data.preferences,sliders:true,calorieStep:25,gramStep:5,wheelSound:false}};
   assert.deepEqual(readBackup(makeBackup(on)),on);
-  assert.deepEqual(preferencesFor({sliders:'yes',calorieStep:7,gramStep:'5'}),defaultPreferences);
+  assert.deepEqual(preferencesFor({sliders:'yes',calorieStep:7,gramStep:'5',wheelSound:'off'}),defaultPreferences);
   assert.deepEqual(preferencesFor({sliders:true,calorieStep:50,gramStep:10}),{...defaultPreferences,sliders:true,calorieStep:50,gramStep:10});
-  const {sliders,calorieStep,gramStep,...older}=data.preferences;
+  const {sliders,calorieStep,gramStep,wheelSound,...older}=data.preferences;
   assert.deepEqual(readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:older})),data);
-  for (const patch of [{sliders:1},{calorieStep:7},{calorieStep:'10'},{gramStep:2},{gramStep:null}]) {
+  for (const patch of [{sliders:1},{calorieStep:7},{calorieStep:'10'},{gramStep:2},{gramStep:null},{wheelSound:0},{wheelSound:null}]) {
     assert.throws(()=>readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:{...data.preferences,...patch}})));
   }
   globalThis.localStorage={getItem:()=>JSON.stringify({...on,preferences:{...on.preferences,gramStep:3}})};

@@ -1,18 +1,19 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
   CalendarDays, Check, ChevronLeft, ChevronRight, CircleDashed, Download,
-  Flame, FlaskConical, History, House, Leaf, SlidersHorizontal, Wind, RotateCcw, ShieldCheck, Target, Upload, Utensils, Weight
+  Flame, FlaskConical, History, House, Leaf, SlidersHorizontal, Wind, RotateCcw, ShieldCheck, Target, Upload, Utensils, Volume2, Weight
 } from 'lucide-react';
 import {choices, dateKey, defaultPreferences, makeBackup, number, readBackup} from './log.js';
 import {Goals, Sheet} from './sheets.jsx';
 import {MicroTargets} from './micros.jsx';
 import {loadWorkout, restart} from './vault.js';
-import {link, native, readLink, saveFile, setLink} from './native.js';
+import {link, native, readLink, setLink} from './native.js';
+import {saveText} from './savefile.js';
 
 // The slider steps are shown only while sliders are on.
 const groupsFor = sliders=>[
   ['Tracking', ['goals','microGoals','ring','weekStart']],
-  ['Quick Add', ['meal','units','showRecent','sliders',...(sliders?['calorieStep','gramStep']:[])]],
+  ['Quick Add', ['meal','units','showRecent','sliders',...(sliders?['calorieStep','gramStep','wheelSound']:[])]],
   ['App', ['startPage','reduceMotion','privacy']]
 ];
 const settings = {
@@ -29,9 +30,10 @@ const settings = {
   showRecent: {label:'Show recent foods', icon:History, color:'#81c4ff'},
   sliders: {label:'Use sliders', icon:SlidersHorizontal, color:'#d4d5dd'},
   calorieStep: {label:'Calorie slider step', icon:Flame, color:'#d4d5dd',
-    hint:'How much the calorie slider moves with each step. Tap the number above a slider to enter an exact amount.'},
+    hint:'How much the calorie slider moves with each step.'},
+  wheelSound: {label:'Wheel sound', icon:Volume2, color:'#d4d5dd'},
   gramStep: {label:'Gram slider step', icon:Weight, color:'#d4d5dd',
-    hint:'How much the protein, carbs and fat sliders move with each step. Tap the number above a slider to enter an exact amount.'},
+    hint:'How much the protein, carbs and fat sliders move with each step.'},
   startPage: {label:'Start page', icon:House, color:'#8fbdff',
     hint:'Choose which page opens when you launch Graphite.'},
   reduceMotion: {label:'Reduce motion', icon:Wind, color:'#b6a5ff'},
@@ -65,7 +67,7 @@ export function useSettingsNavigation() {
   return {screen,visit,back};
 }
 
-const display = (value,name)=>name==='calorieStep'?value+' kcal':name==='gramStep'?value+' g':value==='Saved'?'Saved foods':value;
+const display = (value,name)=>name==='calorieStep'?value+' kcal':name==='gramStep'?value+' g':value;
 function SettingRow({name,value,activate}) {
   const {label,icon:Icon,color} = settings[name];
   const toggle = typeof value==='boolean';
@@ -132,21 +134,7 @@ export function SettingsPage({screen,visit,back,data,backup,save,restore,warning
 }
 
 async function downloadBackup(data) {
-  const text = makeBackup(data,(await loadWorkout()).currentWorkout()), filename = 'Graphite-'+dateKey()+'.json';
-  // An artifact can't start a download by itself. It asks Claude to save the file.
-  if (window.claude?.use) {
-    const downloads = await window.claude.use('downloads');
-    if (!downloads) throw Error('Downloads unavailable');
-    return downloads.save({filename,data:text});
-  }
-  // The Android app asks the phone where to put the file.
-  if (native) return saveFile(filename,text);
-  const url=URL.createObjectURL(new Blob([text],{type:'application/json'}));
-  const link=document.createElement('a');
-  link.href=url;
-  link.download=filename;
-  link.click();
-  setTimeout(()=>URL.revokeObjectURL(url),30000);
+  return saveText('Graphite-'+dateKey()+'.json',makeBackup(data,(await loadWorkout()).currentWorkout()));
 }
 
 function recordCount({log,saved}) {

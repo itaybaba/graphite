@@ -2,7 +2,7 @@ import { store } from '../native.js';
 // Where the workout tab saves, and the check every saved or restored copy goes through. No page access in here.
 export const workoutKey = 'graphite.workout.v1';
 export const GOALS = ['Maintaining', 'Bulking', 'Cutting', 'Build Strength'], LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
-export const MUS = { chest: 'Chest', abs: 'Abs', obliques: 'Obliques', lats: 'Lats', midback: 'Middle Back', traps: 'Traps', lowerback: 'Lower Back', neck: 'Neck', shoulders: 'Shoulders', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', glutes: 'Glutes', abductors: 'Outer Hips', quads: 'Quads', hamstrings: 'Hamstrings', adductors: 'Inner Thighs', calves: 'Calves', shins: 'Shins' };
+export const MUS = { chest: 'Chest', abs: 'Abs', obliques: 'Obliques', lats: 'Lats', traps: 'Traps', rotatorcuff: 'Rotator Cuff', lowerback: 'Lower Back', neck: 'Neck', shoulders: 'Shoulders', reardelts: 'Rear Delts', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', glutes: 'Glutes', abductors: 'Outer Hips', quads: 'Quads', hamstrings: 'Hamstrings', adductors: 'Inner Thighs', calves: 'Calves', shins: 'Shins' };
 export const EQUIP = [['Free weights', ['Barbell', 'Dumbbell', 'Kettlebell', 'EZ bar']], ['Machines', ['Machine', 'Cable']], ['Small kit', ['Bands', 'Medicine ball', 'Exercise ball', 'Foam roller', 'Other']]];
 export const PATTERNS = ['Squat / Lunge Pattern', 'Hinge Pattern', 'Horizontal Push', 'Vertical Push', 'Horizontal Pull', 'Vertical Pull', 'Rotate / Twist', 'Anti-Rotate', 'Locomotion', 'Jump / Land', 'Olympic Lift', 'Isolation', 'Joint Action', 'Stretch / Mobility'];
 export const RT = [['wr', 'Weight and Reps'], ['r', 'Reps'], ['rd', 'Reps and Duration'], ['d', 'Duration'], ['c', 'Duration-based Cardio', 'with distance and kcal']];
@@ -26,15 +26,19 @@ const day = d => { need(isObj(d)); return opt({ id: id(d.id), name: str(d.name, 
 const plan = p => { need(isObj(p)); return { id: id(p.id), name: str(p.name, 80), type: one(p.type, ['week', 'num']), goal: one(p.goal, GOALS), level: one(p.level, LEVELS), note: str(p.note ?? '', 600), days: list(p.days, day) }; };
 const logged = l => { need(isObj(l)); return { id: id(l.id), plan: link(l.plan), day: link(l.day), date: date(l.date), at: num(l.at, 1e14) ?? 0, name: str(l.name, 80), dur: whole(l.dur, 1e9), ex: list(l.ex, e => { need(isObj(e)); return { x: str(e.x, 120), sets: sets(e.sets) }; }) }; };
 const kit = ['Body weight', ...EQUIP.flatMap(e => e[1])];
-const own = c => { need(isObj(c)); const p = list(c.p, m => m).filter(m => Object.hasOwn(MUS, m)); need(p.length); return { id: id(c.id), name: str(c.name, 100), eq: kit.includes(c.eq) ? c.eq : 'Other', p, s: list(c.s ?? [], m => m).filter(m => Object.hasOwn(MUS, m)), pt: PATTERNS.includes(c.pt) ? c.pt : 'Isolation', rt: one(c.rt, RT.map(r => r[0])), url: typeof c.url === 'string' && /^https?:\/\/\S+\.\S+/i.test(c.url) ? c.url.slice(0, 300) : '', how: list(c.how ?? [], x => str(x, 1500)) }; };
+// Middle Back was a muscle until the back was split into its own muscles.
+const muscles = l => [...new Set(list(l, m => m === 'midback' ? 'traps' : m))].filter(m => Object.hasOwn(MUS, m));
+// An exercise from a plan file that the app did not recognise has no muscles.
+const own = c => { need(isObj(c)); const p = muscles(c.p); return { id: id(c.id), name: str(c.name, 100), eq: kit.includes(c.eq) ? c.eq : 'Other', p, s: muscles(c.s ?? []).filter(m => !p.includes(m)), pt: PATTERNS.includes(c.pt) ? c.pt : 'Isolation', rt: one(c.rt, RT.map(r => r[0])), url: typeof c.url === 'string' && /^https?:\/\/\S+\.\S+/i.test(c.url) ? c.url.slice(0, 300) : '', how: list(c.how ?? [], x => str(x, 1500)) }; };
 const until = q => isObj(q) && num(q.until, 1e14) && num(q.total) ? { until: q.until, total: num(q.total) } : null;
 function running(r) {
   if (r == null) return null; need(isObj(r)); const ex = list(r.ex, exercise); if (!ex.length) return null; const rest = until(r.rest);
-  return opt({ day: link(r.day), plan: link(r.plan), name: str(r.name, 80), start: num(r.start, 1e14) ?? Date.now(), i: Math.min(whole(r.i, 999), ex.length - 1), ex, auto: r.auto === true, work: until(r.work), rest: rest && opt({ ...rest, from: link(r.rest.from), j: whole(r.rest.j, 999), ch: r.rest.ch === true || undefined }), norest: r.norest === true || undefined });
+  return opt({ day: link(r.day), plan: link(r.plan), name: str(r.name, 80), start: num(r.start, 1e14) ?? Date.now(), i: Math.min(whole(r.i, 999), ex.length - 1), ex, auto: r.auto === true, work: until(r.work), rest: rest && opt({ ...rest, from: link(r.rest.from), j: whole(r.rest.j, 999) }), norest: r.norest === true || undefined });
 }
-// at: when the note was written. pop: it pops up once, in the first workout started after that. Older notes have neither.
-const note = n => { need(isObj(n)); const at = num(n.at, 1e14) || undefined; return opt({ id: id(n.id), d: date(n.d), t: str(n.t, 300), at, pop: n.pop === true && at ? true : undefined }); };
-export const waiting = (S, x, r = S.run) => r ? (S.notes[x] || []).filter(n => n.pop && n.at < r.start) : [];
+// at: when the note was written. pop: it pops up in every workout started after that. seen: the start of the last workout it was closed in.
+// Older notes have none of the three.
+const note = n => { need(isObj(n)); const at = num(n.at, 1e14) || undefined; const pop = n.pop === true && at ? true : undefined; return opt({ id: id(n.id), d: date(n.d), t: str(n.t, 300), at, pop, seen: pop && num(n.seen, 1e14) || undefined }); };
+export const waiting = (S, x, r = S.run) => r ? (S.notes[x] || []).filter(n => n.pop && n.at < r.start && n.seen !== r.start) : [];
 export function validWorkout(x) {
   need(isObj(x) && x.v === 1); const b = blankWorkout(), w = { ...b, ...x }, weights = l => list(l, v => num(v)).filter(v => v > 0);
   return {

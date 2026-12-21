@@ -4,8 +4,9 @@ import * as z from 'zod/v4';
 import { randomBytes } from 'node:crypto';
 import { choices, currentMeal, dateKey, initialGoals, makeBackup, meals, nutrients, portionOf, round, shift, totals, validEntry, weekdays } from '../src/log.js';
 import { changedMicroGoals, microGoal, micros, validMicroGoal } from '../src/nutrients.js';
-import { EX } from '../src/workout/exercises.js';
-import { RETIRED } from '../src/workout/retired.js';
+import { library } from '../src/workout/library.js';
+import { RTK, RTN, setOf, setView, TYPE } from '../src/workout/planfile.js';
+import { search } from '../src/workout/search.js';
 import { EQUIP, GOALS, LEVELS, MUS, runId } from '../src/workout/store.js';
 
 const fail = text => { throw Object.assign(new Error(text), { told: true }); };
@@ -60,13 +61,10 @@ const findSaved = (food, { id, name }) => {
 const checked = (entry, logged) => validEntry(entry, logged) ? entry : fail('These amounts are not valid for a food.');
 
 // ---------- workouts ----------
-// A retired exercise still resolves by its exact name, but searches only show it to someone who already uses it.
-const OLD = new Set(RETIRED), LIB = EX.map(e => ({ id: e[0], name: e[0].replace(' - Medium Grip', ''), eq: e[1], p: e[2], s: e[3], pt: e[4], rt: e[5], how: e[6], old: OLD.has(e[0]) || undefined }));
+// An exercise that is no longer offered still resolves by its exact name, but searches only show it to someone who already uses it.
+const LIB = library();
 const used = S => new Set([...S.favs, ...S.log.flatMap(l => l.ex.map(e => e.x)), ...S.plans.flatMap(p => p.days.flatMap(d => d.ex.map(e => e.x))), ...(S.run?.ex || []).map(e => e.x)]);
-const hits = (e, w) => e.name.toLowerCase().includes(w) || e.eq.toLowerCase().includes(w) || e.pt === 'Joint Action' && 'joint action'.includes(w);
 const KIT = ['Body weight', ...EQUIP.flatMap(e => e[1])];
-const RTN = { wr: 'weight_and_reps', r: 'reps', rd: 'reps_and_duration', d: 'duration', c: 'cardio' }, RTK = Object.fromEntries(Object.entries(RTN).map(([k, v]) => [v, k]));
-const TYPE = { working: 'N', warmup: 'W', drop: 'D', failure: 'F' }, TYPEN = { N: 'working', W: 'warmup', D: 'drop', F: 'failure' };
 const all = S => [...S.custom, ...LIB];
 function exOf(S, ref) {
   const q = String(ref ?? '').trim(), low = q.toLowerCase(), l = all(S); if (!q) fail('Name the exercise.');
@@ -91,25 +89,16 @@ const zSet = z.object({
   weight_kg: z.number().min(0).max(99999).optional(), reps: z.number().min(0).max(99999).optional(),
   seconds: z.number().min(0).max(99999).optional().describe('For exercises logged by duration.'),
   minutes: z.number().min(0).max(99999).optional().describe('For cardio.'), km: z.number().min(0).max(99999).optional(), kcal: z.number().min(0).max(99999).optional(),
-  rest_seconds: z.number().min(0).max(3600).optional().describe('Rest after the set. Default 60, or 0 for cardio.'),
-  interval_seconds: z.number().min(0).max(3600).optional().describe('How long the set itself is given, for timed training.')
+  rest_seconds: z.number().min(0).max(3600).optional().describe('Rest after the set. Default 60, or 0 for cardio.')
 });
 const zEx = z.object({
   exercise: z.string().describe('Exact exercise name or id, as search_exercises gives it.'),
   sets: z.array(zSet).max(60).optional().describe('Leave out to use the sets from the last time this exercise was done, or 3 x 10.'),
   superset_with_next: z.boolean().optional()
 });
-// One set as the app stores it. Which numbers it has depends on how the exercise is logged.
-function setOf(rt, s) {
-  const t = { t: TYPE[s.type || 'working'], rest: s.rest_seconds ?? (rt === 'c' ? 0 : 60) };
-  if (rt === 'wr') Object.assign(t, { w: s.weight_kg ?? 0, r: s.reps ?? 0 }); else if (rt === 'r') t.r = s.reps ?? 0; else if (rt === 'rd') Object.assign(t, { r: s.reps ?? 0, s: s.seconds ?? 0 });
-  else if (rt === 'd') t.s = s.seconds ?? (s.minutes ? s.minutes * 60 : 0); else Object.assign(t, { m: s.minutes ?? (s.seconds ? s.seconds / 60 : 0), km: s.km ?? 0, kc: s.kcal ?? 0 });
-  if (s.interval_seconds) t.iv = s.interval_seconds;
-  return t;
-}
 const setsOf = (S, e, list) => { if (!list?.length) return freshSets(S, e); const out = list.flatMap(s => Array.from({ length: s.count || 1 }, () => setOf(e.rt, s))); if (out.length > 60) fail('An exercise can have 60 sets at most.'); return out; };
 const planEx = (S, list = []) => list.map(i => { const e = exOf(S, i.exercise); return { id: wid(), x: e.id, sets: setsOf(S, e, i.sets), ...(i.superset_with_next && { ss: true }) }; });
-const setView = s => clean({ type: TYPEN[s.t || 'N'], weight_kg: s.w, reps: s.r, seconds: s.s, minutes: s.m, km: s.km, kcal: s.kc, rest_seconds: s.rest, interval_seconds: s.iv, done: s.done });
+const noteView = n => clean({ id: n.id, date: n.d, time: n.at ? new Date(n.at).toTimeString().slice(0, 5) : undefined, text: n.t, pop_up: n.pop });
 const exRows = (S, list) => list.map((e, i) => clean({ position: i + 1, exercise: nameOf(S, e.x), exercise_id: e.x, superset_with_next: e.ss, sets: e.sets.map(setView) }));
 const zWeekday = z.enum(weekdays).nullable().optional().describe('The weekday this day is trained on, in a weekly plan. null for any day.');
 const zDay = z.object({ name: z.string().min(1).max(80), weekday: zWeekday, rest_day: z.boolean().optional(), exercises: z.array(zEx).max(40).optional() });
@@ -179,7 +168,7 @@ export const tools = [
     ({ food, work }) => {
       const f = food(), S = work(), p = f.preferences;
       return clean({ goals: macroView(f.goals),
-        settings: { ring_shows: p.ring, week_starts_on: p.weekStart, default_meal: p.meal, micronutrient_units: p.units, show_recent_foods: p.showRecent, start_page: p.startPage, reduce_motion: p.reduceMotion, use_sliders: p.sliders, slider_calorie_step: p.calorieStep, slider_gram_step: p.gramStep },
+        settings: { ring_shows: p.ring, week_starts_on: p.weekStart, default_meal: p.meal, micronutrient_units: p.units, show_recent_foods: p.showRecent, start_page: p.startPage, reduce_motion: p.reduceMotion, use_sliders: p.sliders, slider_calorie_step: p.calorieStep, slider_gram_step: p.gramStep, wheel_sound: p.wheelSound },
         workout_settings: { autoplay_seconds: S.auto, save_workout_changes_to_plan: S.keep, current_plan_id: S.cur || undefined },
         micronutrient_targets: micros.map(n => ({ name: n.key, unit: n.unit, target: microGoal(f.microGoals, n), changed: microGoal(f.microGoals, n) !== n.dv || undefined })) });
     }),
@@ -197,29 +186,30 @@ export const tools = [
   tool('update_settings', 'write', 'Change app settings', 'Change settings of the app. Only what you give changes.',
     { ring_shows: z.enum(choices.ring).optional().describe('What the calorie ring counts.'), week_starts_on: z.enum(choices.weekStart).optional(), default_meal: z.enum(choices.meal).optional().describe('The meal new foods go to. Automatic picks by time of day.'),
       micronutrient_units: z.enum(choices.units).optional(), show_recent_foods: z.boolean().optional(), start_page: z.enum(choices.startPage).optional().describe('The tab the app opens on.'), reduce_motion: z.boolean().optional(),
-      use_sliders: z.boolean().optional().describe('Calories, protein, carbs and fat are set with sliders instead of typed.'), slider_calorie_step: z.union(choices.calorieStep.map(n => z.literal(n))).optional().describe('kcal per slider step.'), slider_gram_step: z.union(choices.gramStep.map(n => z.literal(n))).optional().describe('Grams per slider step.'),
+      use_sliders: z.boolean().optional().describe('Calories, protein, carbs and fat are set with sliders instead of typed.'), slider_calorie_step: z.union(choices.calorieStep.map(n => z.literal(n))).optional().describe('kcal per slider step.'), slider_gram_step: z.union(choices.gramStep.map(n => z.literal(n))).optional().describe('Grams per slider step.'), wheel_sound: z.boolean().optional().describe('A soft tick sound as the number wheels turn.'),
       autoplay_seconds: z.number().int().min(5).max(3600).optional().describe('Seconds given to each set when a workout runs on autoplay.'), save_workout_changes_to_plan: z.boolean().optional().describe('After a workout, put the weights and reps that were done into the plan.') },
     ({ food, setFood, setWork }, a) => {
       const f = food(), p = { ...f.preferences };
-      for (const [k, v] of [['ring', a.ring_shows], ['weekStart', a.week_starts_on], ['meal', a.default_meal], ['units', a.micronutrient_units], ['showRecent', a.show_recent_foods], ['startPage', a.start_page], ['reduceMotion', a.reduce_motion], ['sliders', a.use_sliders], ['calorieStep', a.slider_calorie_step], ['gramStep', a.slider_gram_step]]) if (v !== undefined) p[k] = v;
+      for (const [k, v] of [['ring', a.ring_shows], ['weekStart', a.week_starts_on], ['meal', a.default_meal], ['units', a.micronutrient_units], ['showRecent', a.show_recent_foods], ['startPage', a.start_page], ['reduceMotion', a.reduce_motion], ['sliders', a.use_sliders], ['calorieStep', a.slider_calorie_step], ['gramStep', a.slider_gram_step], ['wheelSound', a.wheel_sound]]) if (v !== undefined) p[k] = v;
       setFood({ ...f, preferences: p });
       if (a.autoplay_seconds !== undefined || a.save_workout_changes_to_plan !== undefined) setWork(S => { if (a.autoplay_seconds !== undefined) S.auto = a.autoplay_seconds; if (a.save_workout_changes_to_plan !== undefined) S.keep = a.save_workout_changes_to_plan; });
       return { changed: Object.keys(a) };
     }),
   // ----- exercises -----
-  tool('search_exercises', 'read', 'Search exercises', `Find exercises in the library of ${LIB.filter(e => !e.old).length} and among the custom ones. Searching "joint" lists the basic joint actions (elbow flexion, hip abduction and so on), for a movement that has no exercise of its own. Gives the exact names that plans and workouts use.`,
+  tool('search_exercises', 'read', 'Search exercises', `Find exercises in the library of ${LIB.filter(e => !e.old).length} and among the custom ones, best match first. Spelling slips are fine, and so are other names and muscles in everyday words ("inner thighs", "rdl", "side delts"). Searching "joint" lists the basic joint actions (elbow flexion, hip abduction and so on), for a movement that has no exercise of its own. Gives the exact names that plans and workouts use.`,
     { search: z.string().optional().describe('Words from the name, e.g. "incline dumbbell press".'), muscle: z.string().optional().describe(`A main muscle: ${Object.values(MUS).join(', ')}.`), equipment: z.enum(KIT).optional(),
       kind: z.enum(['all', 'custom', 'favorites']).optional(), limit: z.number().int().min(1).max(100).optional().describe('Default 20.') },
     ({ work }, a) => {
-      const S = work(), words = (a.search || '').toLowerCase().split(/[\s-]+/).filter(Boolean), m = a.muscle && muscle(a.muscle), u = used(S);
-      const l = (a.kind === 'custom' ? S.custom : a.kind === 'favorites' ? all(S).filter(e => S.favs.includes(e.id)) : all(S)).filter(e => (!e.old || u.has(e.id)) && words.every(w => hits(e, w)) && (!m || e.p.includes(m)) && (!a.equipment || e.eq === a.equipment));
-      return { found: l.length, exercises: l.slice(0, a.limit || 20).map(exView) };
+      const S = work(), m = a.muscle && muscle(a.muscle), u = used(S);
+      const l = (a.kind === 'custom' ? S.custom : a.kind === 'favorites' ? all(S).filter(e => S.favs.includes(e.id)) : all(S)).filter(e => (!e.old || u.has(e.id)) && (!m || e.p.includes(m)) && (!a.equipment || e.eq === a.equipment));
+      const hit = a.search?.trim() ? search(l, a.search, all(S)) : l;
+      return { found: hit.length, exercises: hit.slice(0, a.limit || 20).map(exView) };
     }),
   tool('get_exercise', 'read', 'Get an exercise', 'One exercise: how to do it, its notes, the 1 rep max goal, the best lift of the last 3 months and the last times it was done.', { exercise: z.string().describe('Exercise name or id.') },
     ({ work }, a) => {
       const S = work(), e = exOf(S, a.exercise), h = histOf(S, e.id), recent = h.filter(x => x.date >= shift(dateKey(), -90));
       return clean({ ...exView(e), favorite: S.favs.includes(e.id), one_rep_max_goal_kg: S.goals[e.id], best_one_rep_max_kg_last_3_months: round(Math.max(0, ...recent.flatMap(x => x.sets.filter(s => s.t !== 'W').map(rm)))) || undefined,
-        notes: (S.notes[e.id] || []).map(n => ({ id: n.id, date: n.d, text: n.t, ...(n.pop && { pops_up_next_session: true }) })), times_done: h.length, last_times: h.slice(0, 5).map(x => ({ workout_id: x.workout_id, date: x.date, sets: x.sets.map(setView) })), video: e.url || undefined, steps: e.how });
+        notes: (S.notes[e.id] || []).map(noteView), times_done: h.length, last_times: h.slice(0, 5).map(x => ({ workout_id: x.workout_id, date: x.date, sets: x.sets.map(setView) })), video: e.url || undefined, steps: e.how });
     }),
   tool('create_custom_exercise', 'write', 'Create a custom exercise', 'Add an exercise of your own to the library.',
     { name: z.string().min(1).max(100), main_muscle: z.string().describe(`One of: ${Object.values(MUS).join(', ')}.`), other_muscles: z.array(z.string()).max(2).optional(), equipment: z.enum(KIT),
@@ -240,8 +230,8 @@ export const tools = [
       const S0 = work(), c = customOf(S0, a.id); if (S0.plans.some(p => p.days.some(d => d.ex.some(e => e.x === c.id))) || S0.run?.ex.some(e => e.x === c.id)) fail('A day in the plans uses this exercise. Take it out of the day first.');
       setWork(S => { S.custom = S.custom.filter(x => x.id !== c.id); S.favs = S.favs.filter(x => x !== c.id); }); return { deleted: c.name };
     }),
-  tool('add_exercise_note', 'write', 'Add a note to an exercise', 'Write a note on an exercise, such as a seat setting or a cue.', { exercise: z.string().describe('Exercise name or id.'), text: z.string().min(1).max(300), date: zDate, pop_up_next_session: z.boolean().optional().describe('Show the note by itself, once, when the next workout started after now reaches this exercise. Default false.') },
-    ({ setWork, work }, a) => { const e = exOf(work(), a.exercise), t = a.text.trim(); if (!t) fail('Write some text for the note.'); const n = { id: wid(), d: day(a.date), t, at: Date.now(), ...(a.pop_up_next_session && { pop: true }) }; setWork(S => { const l = S.notes[e.id] ??= []; l.unshift(n); l.sort((x, y) => y.d.localeCompare(x.d)); }); return { exercise: e.name, note: { id: n.id, date: n.d, text: n.t, ...(n.pop && { pops_up_next_session: true }) } }; }),
+  tool('add_exercise_note', 'write', 'Add a note to an exercise', 'Write a note on an exercise, such as a seat setting or a cue.', { exercise: z.string().describe('Exercise name or id.'), text: z.string().min(1).max(300), date: zDate, pop_up: z.boolean().optional().describe('Make it a pop-up note: it shows by itself whenever a workout started after now reaches this exercise, every time. Default false.') },
+    ({ setWork, work }, a) => { const e = exOf(work(), a.exercise), t = a.text.trim(); if (!t) fail('Write some text for the note.'); const n = { id: wid(), d: day(a.date), t, at: Date.now(), ...(a.pop_up && { pop: true }) }; setWork(S => { const l = S.notes[e.id] ??= []; l.unshift(n); l.sort((x, y) => y.d.localeCompare(x.d)); }); return { exercise: e.name, note: noteView(n) }; }),
   tool('delete_exercise_note', 'delete', 'Delete an exercise note', 'Remove one note from an exercise.', { exercise: z.string().describe('Exercise name or id.'), note_id: z.string().describe('The note id, from get_exercise.') },
     ({ setWork, work }, a) => { const S0 = work(), e = exOf(S0, a.exercise); if (!(S0.notes[e.id] || []).some(n => n.id === a.note_id)) fail('This exercise has no note with that id. Use get_exercise to find it.'); setWork(S => { S.notes[e.id] = S.notes[e.id].filter(n => n.id !== a.note_id); if (!S.notes[e.id].length) delete S.notes[e.id]; }); return { deleted: a.note_id }; }),
   tool('set_exercise_goal', 'write', 'Set a 1 rep max goal', 'Set or clear the 1 rep max goal of an exercise.', { exercise: z.string().describe('Exercise name or id.'), one_rep_max_kg: z.number().positive().max(99999).nullable().describe('null clears the goal.') },

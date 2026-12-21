@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
@@ -265,6 +266,9 @@ public class MainActivity extends Activity {
         @JavascriptInterface public String get(String key) { return store.get(key); }
         @JavascriptInterface public boolean put(String key, String value) { return store.put(key, value); }
         @JavascriptInterface public void remove(String key) { store.remove(key); }
+
+        /** A number wheel moved one value: a short detent tick. */
+        @JavascriptInterface public void tick() { runOnUiThread(() -> { if (web != null) web.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK); }); }
 
         /** A request to the Graphite server. The answer waits in `replies` until the page takes it. */
         @JavascriptInterface public void http(String id, String method, String url, String authorization, String body) {

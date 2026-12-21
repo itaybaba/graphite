@@ -12,7 +12,7 @@ export const choices = {
   weekStart: weekdays,
   meal: ['Automatic',...meals],
   units: ['Amount','US %DV'],
-  startPage: ['Home','Food','Workout','Saved'],
+  startPage: ['Home','Food','Workout'],
   // Slider steps, in kcal and in grams.
   calorieStep: [5,10,25,50],
   gramStep: [1,5,10]
@@ -20,12 +20,13 @@ export const choices = {
 export const defaultPreferences = {
   ring:'Remaining', weekStart:'Monday', meal:'Automatic', units:'Amount',
   showRecent:true, startPage:'Food', reduceMotion:false,
-  sliders:false, calorieStep:10, gramStep:1
+  sliders:false, calorieStep:10, gramStep:1, wheelSound:true
 };
 // Settings added after the first backups were made. A backup without them has the defaults.
-const later = new Set(['sliders','calorieStep','gramStep']);
-// Weekly was a start page until the Workout tab took its place.
-const renamed = prefs=>prefs?.startPage==='Weekly'?{...prefs,startPage:'Workout'}:prefs;
+const later = new Set(['sliders','calorieStep','gramStep','wheelSound']);
+// Weekly was a start page until the Workout tab took its place. Saved was one until its tab was removed.
+const oldPages = {Weekly:'Workout', Saved:defaultPreferences.startPage};
+const renamed = prefs=>oldPages[prefs?.startPage]?{...prefs,startPage:oldPages[prefs.startPage]}:prefs;
 export function preferencesFor(saved) {
   const input = renamed(saved);
   const prefs = {...defaultPreferences};

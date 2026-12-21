@@ -1,18 +1,18 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createPortal} from 'react-dom';
-import {Bookmark, Dumbbell, House, Plus, Check} from 'lucide-react';
+import {CircleDashed, Dumbbell, House, Plus, Check} from 'lucide-react';
 import {dateKey, currentMeal, totals, nutrients, portionOf, undoChange} from './log.js';
 import {applyUpdate, currentFood, emptyHere, loadWorkout, setFood, startLater, useBackup, useFood, useUpdate, workoutEngine, workoutRunning} from './vault.js';
 import {native} from './native.js';
-import {Food, Home, Saved, Header} from './pages.jsx';
+import {Food, Home, Soon, Header} from './pages.jsx';
 import {Workout} from './workout/Workout.jsx';
 import {Utensils} from './art.jsx';
 import {MicroEditor} from './micros.jsx';
 import {Editor, Sheet, Calendar} from './sheets.jsx';
 import {SettingsPage, useSettingsNavigation} from './settings.jsx';
 
-const tabs = {Home:House, Food:Utensils, 'Quick Add':Plus, Workout:Dumbbell, Saved:Bookmark};
+const tabs = {Home:House, Food:Utensils, 'Quick Add':Plus, Workout:Dumbbell, Soon:CircleDashed};
 function Dock({tab,go,open}) {
   return <div className="dock-wrap">
     <nav className="glass dock" aria-label="Main">
@@ -25,7 +25,7 @@ function Dock({tab,go,open}) {
     </nav>
   </div>;
 }
-const pages = {Food,Home,Workout,Saved};
+const pages = {Food,Home,Workout,Soon};
 function Feedback({notice,restore,inline=false}) {
   const born = useRef(0);
   useLayoutEffect(()=>{born.current=performance.now();},[notice]);
@@ -72,7 +72,7 @@ function App() {
   const sums = totals(items);
   useLayoutEffect(()=>{content.current.scrollTo(0,0);},[tab,date]);
   useLayoutEffect(()=>{
-    document.title = 'Graphite · '+(settings.screen?'Settings':tab==='Saved'?'Saved foods':tab);
+    document.title = 'Graphite · '+(settings.screen?'Settings':tab);
   },[tab,settings.screen]);
   useLayoutEffect(()=>{
     document.documentElement.classList.toggle('reduce-motion',preferences.reduceMotion);
@@ -136,8 +136,9 @@ function App() {
     setToast(null);
     setDate(day);
   }
+  // Home always shows today. It has no way to pick another day.
   function go(page,day=date) {
-    setToast(null); setDate(day); setTab(page); close(); content.current.scrollTo(0,0);
+    setToast(null); setDate(page==='Home'?dateKey():day); setTab(page); close(); content.current.scrollTo(0,0);
   }
   // Changes always start from currentFood(), since another device or window may have saved after this page was drawn.
   function saveSettings(changes,message) {
@@ -164,16 +165,12 @@ function App() {
     const {kind,item} = sheet;
     const data = currentFood();
     const next = {...data};
-    const favorite = { ...base, id:kind==='favorite'?item.id:uid() };
-    if (kind==='favorite') next.saved = data.saved.map(f=>f.id===item.id?favorite:f);
     const duplicate = data.saved.some(f=>f.name.toLowerCase()===base.name.toLowerCase() &&
       nutrients.every(k=>base[k]===f[k]));
-    if (kind==='save' || (bookmark && !duplicate)) next.saved = [favorite,...data.saved];
-    if (kind==='save' || kind==='favorite') return commit(next,'Food saved');
+    if (bookmark && !duplicate) next.saved = [{...base,id:uid()},...data.saved];
     const entry = {...food, id:kind==='edit'?item.id:uid(), date, meal};
     if (kind==='edit') next.log = data.log.map(f=>f.id===item.id?entry:f);
     else next.log = [...data.log,entry];
-    if (tab==='Saved') go('Food');
     commit(next,kind==='edit'?'Entry updated':'Added to '+meal,true);
   }
   function saveMicros(updated) {
@@ -185,8 +182,7 @@ function App() {
   }
   function remove() {
     const data = currentFood();
-    const from = sheet.kind==='edit'?'log':'saved';
-    commit({...data,[from]:data[from].filter(f=>f.id!==sheet.item.id)},from==='log'?'Entry deleted':'Saved food removed',true);
+    commit({...data,log:data.log.filter(f=>f.id!==sheet.item.id)},'Entry deleted',true);
   }
   const inline = !settings.screen && tab==='Food';
   const feedback = toast && <Feedback inline={inline} notice={toast} restore={()=>commit(undoChange(currentFood(),toast.undo.before,toast.undo.after),'Restored')}/>;
@@ -209,7 +205,7 @@ function App() {
        sheet.kind==='micros'?<MicroEditor standalone values={sheet.item.perServing?{...sheet.item.perServing,name:sheet.item.name}:sheet.item}
           focus={sheet.focus} units={preferences.units} quantity={sheet.item.servings||1} perServing={!!sheet.item.perServing} onCancel={close} onDone={saveMicros}/>:
        <Editor {...sheet} log={data.log} saved={data.saved} showRecent={preferences.showRecent}
-         sliders={preferences.sliders?{kcal:preferences.calorieStep,g:preferences.gramStep}:null} submit={submit} remove={remove}/>}
+         sliders={preferences.sliders?{kcal:preferences.calorieStep,g:preferences.gramStep,sound:preferences.wheelSound}:null} submit={submit} remove={remove}/>}
     </Sheet>}
   </>;
 }

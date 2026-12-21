@@ -4,7 +4,7 @@ import {meals, macros, nutrients, dateOf, dayName, relative, shift, dateKey, wee
 import {MicroEditor, MicroLink, OpenMicroPanel} from './micros.jsx';
 import {SavedList} from './pages.jsx';
 
-const titles = {goals:'Daily goals', add:'Quick Add', edit:'Edit entry', favorite:'Edit saved food', save:'Save a food', date:'Choose date'};
+const titles = {goals:'Daily goals', add:'Quick Add', edit:'Edit entry', date:'Choose date'};
 export function Sheet({kind,close,children,date,title=titles[kind],units}) {
   const dialog = useRef(null);
   const [panel,setPanel] = useState(null);
@@ -99,7 +99,46 @@ function wheelPlaces(max,step,extras) {
   return [null,...nums.sort((a,b)=>a-b)];
 }
 const settles = typeof window!=='undefined' && 'onscrollend' in window;
-function Wheel({name,values,set,step,first=false}) {
+
+// The detent: a tick each time a value passes the middle. The phone app gives a haptic tick, a browser a tiny
+// vibration where it has one, and there is a soft click sound unless it is turned off in Settings. The sound is
+// made the first time a wheel is touched, never before.
+let audio = null, click = null, lastTick = -1e9;
+function wakeSound() {
+  try {
+    if (!audio) {
+      const Context = globalThis.AudioContext || globalThis.webkitAudioContext;
+      if (!Context) return;
+      audio = new Context();
+      const rate = audio.sampleRate, length = Math.round(rate*.012);
+      click = audio.createBuffer(1,length,rate);
+      const wave = click.getChannelData(0);
+      for (let i=0; i<length; i++) { const t = i/rate; wave[i] = (.7*Math.sin(2*Math.PI*1150*t)+.3*(Math.random()*2-1))*Math.exp(-t*700); }
+    }
+    if (audio.state==='suspended') audio.resume().catch(()=>{});
+  } catch { /* no sound then */ }
+}
+function tick(sound) {
+  const now = performance.now();
+  // A fast flick purrs instead of buzzing: at most about 30 ticks a second.
+  if (now-lastTick<33) return;
+  lastTick = now;
+  try {
+    if (globalThis.GraphiteNative?.tick) globalThis.GraphiteNative.tick();
+    else navigator.vibrate?.(4);
+  } catch { /* no vibration then */ }
+  if (sound && audio?.state==='running') {
+    try {
+      const source = audio.createBufferSource(), gain = audio.createGain();
+      source.buffer = click;
+      gain.gain.value = .09;
+      source.connect(gain).connect(audio.destination);
+      source.start();
+    } catch { /* no sound then */ }
+  }
+}
+
+function Wheel({name,values,set,step,sound=false,first=false}) {
   const unit = name==='Calories'?'kcal':'g';
   const max = wheelMax[name];
   const required = name==='Calories';
@@ -107,31 +146,23 @@ function Wheel({name,values,set,step,first=false}) {
   const empty = raw==null || raw==='';
   const amount = parse(raw);
   const known = !empty && Number.isFinite(amount) && amount>=0;
-  // A value that is not on the wheel gets its own place, and keeps it while the editor is open so nothing shifts
-  // under the finger. While a number is being typed it waits for the typing to end.
+  // A value that is not on the wheel (an entry made before the wheels were turned on, or with another step) gets its
+  // own place, and keeps it while the editor is open so nothing shifts under the finger.
   const extras = useRef(new Set());
-  const typing = useRef(false);
-  const [,refresh] = useState(0);
-  if (known && !typing.current) extras.current.add(amount);
+  if (known) extras.current.add(amount);
   const key = [...extras.current].sort((a,b)=>a-b).join();
   const places = useMemo(()=>wheelPlaces(max,step,extras.current),[max,step,key]);
   const at = empty ? 0 : known ? places.indexOf(amount) : -1;
   const id = useId();
   const scroller = useRef(null);
-  const input = useRef(null);
-  const state = useRef({shown:-1,settled:null,timer:0,drag:null});
-  const row = ()=>scroller.current.firstChild.offsetHeight;
-  const indexNow = ()=>{ const h = row(); return h ? Math.max(0,Math.min(places.length-1,Math.round(scroller.current.scrollTop/h))) : state.current.settled ?? 0; };
-  function mark(i) {
-    const s = state.current, items = scroller.current.children;
-    if (s.shown===i) return;
-    items[s.shown]?.classList.remove('on');
-    items[i]?.classList.add('on');
-    s.shown = i;
-  }
+  // row: the height of one value, measured when the wheel is placed or resized, so scrolling reads no layout.
+  // tickAt: the value in the middle the last time it was checked. settled: the value last saved.
+  const state = useRef({row:0,tickAt:-1,settled:null,timer:0,drag:null,touching:false});
+  const indexAt = top=>{ const h = state.current.row; return h ? Math.max(0,Math.min(places.length-1,Math.round(top/h))) : state.current.settled ?? 0; };
+  const indexNow = ()=>indexAt(scroller.current.scrollTop);
   function commit() {
     const s = state.current;
-    if (s.drag || !row()) return;
+    if (s.drag || !s.row) return;
     const i = indexNow();
     if (i===s.settled) return;
     s.settled = i;
@@ -141,65 +172,63 @@ function Wheel({name,values,set,step,first=false}) {
   function go(i,smooth=true) {
     i = Math.max(0,Math.min(places.length-1,i));
     const reduce = document.documentElement.classList.contains('reduce-motion') || matchMedia('(prefers-reduced-motion: reduce)').matches;
-    scroller.current.scrollTo({top:i*row(),behavior:smooth && !reduce?'smooth':'auto'});
+    scroller.current.scrollTo({top:i*state.current.row,behavior:smooth && !reduce?'smooth':'auto'});
   }
-  // The wheel follows the value when it changes from outside: on opening, after typing, or a moved place.
+  // The wheel follows the value when it changes from outside: on opening, or a wheel that comes into
+  // view. This placing never ticks.
   function place() {
-    if (at<0 || !row()) return;
-    state.current.settled = at;
-    if (indexNow()!==at) scroller.current.scrollTop = at*row();
-    mark(at);
+    const s = state.current;
+    s.row = scroller.current.firstChild.offsetHeight;
+    if (at<0 || !s.row) return;
+    s.settled = at;
+    s.tickAt = at;
+    if (indexNow()!==at) scroller.current.scrollTop = at*s.row;
   }
   useLayoutEffect(place,[at,places]);
-  // A wheel inside a hidden part of the form (a picked food before "Nutrition per serving" opens) is placed when it shows.
-  const placeLater = useRef(place);
-  placeLater.current = place;
-  useEffect(()=>{
-    const watch = new ResizeObserver(()=>placeLater.current());
-    watch.observe(scroller.current);
-    return ()=>watch.disconnect();
-  },[]);
   // Set up once, so a pending pause survives re-renders. The handlers always call this render's functions.
   const live = useRef(null);
-  live.current = {commit,go,mark,indexNow,row};
+  live.current = {commit,go,place,indexNow,sound};
   useEffect(()=>{
     const node = scroller.current;
     const s = state.current;
-    const commit = ()=>live.current.commit();
-    const go = i=>live.current.go(i);
-    const mark = i=>live.current.mark(i);
-    const indexNow = ()=>live.current.indexNow();
-    const row = ()=>live.current.row();
-    // The value is taken when scrolling ends. Without scrollend, or if it never comes, a pause does the same,
-    // and a wheel that was left between two values is first brought onto the nearest one.
+    const call = name=>(...a)=>live.current[name](...a);
+    const commit = call('commit'), go = call('go'), indexNow = call('indexNow');
+    // A wheel inside a hidden part of the form (a picked food before "Nutrition per serving" opens) is placed when it shows.
+    const watch = new ResizeObserver(call('place'));
+    watch.observe(node);
+    // The browser snaps and says when it is done (scrollend). A pause stands in where scrollend is missing, and as a
+    // safety net when it never comes: only then, with nothing moving and no finger down, a wheel left between two
+    // values is brought onto the nearest one. A wheel the browser is still moving sends scroll events, which keep
+    // pushing the pause back, so the two never fight.
     function rest() {
       if (s.touching || s.drag) return;
-      const h = row();
-      if (h && Math.abs(node.scrollTop-indexNow()*h)>1) go(indexNow());
+      if (s.row && Math.abs(node.scrollTop-indexNow()*s.row)>1) go(indexNow());
       else commit();
     }
+    const later = ()=>{ clearTimeout(s.timer); s.timer = setTimeout(rest,settles?500:150); };
     function moved() {
-      mark(indexNow());
-      clearTimeout(s.timer);
-      s.timer = setTimeout(rest,settles?400:150);
+      const i = indexNow();
+      if (i!==s.tickAt) { s.tickAt = i; tick(live.current.sound); }
+      later();
     }
-    const down = ()=>{ s.touching = true; };
-    const up = ()=>{ s.touching = false; clearTimeout(s.timer); s.timer = setTimeout(rest,settles?400:150); };
+    function ended() { clearTimeout(s.timer); commit(); }
+    const down = ()=>{ s.touching = true; if (live.current.sound) wakeSound(); };
+    const up = ()=>{ s.touching = false; if (live.current.sound) wakeSound(); later(); };
     node.addEventListener('scroll',moved,{passive:true});
     node.addEventListener('touchstart',down,{passive:true});
     node.addEventListener('touchend',up,{passive:true});
     node.addEventListener('touchcancel',up,{passive:true});
-    if (settles) node.addEventListener('scrollend',commit);
+    if (settles) node.addEventListener('scrollend',ended);
     return ()=>{
-      node.removeEventListener('scroll',moved); node.removeEventListener('scrollend',commit);
+      watch.disconnect();
+      node.removeEventListener('scroll',moved); node.removeEventListener('scrollend',ended);
       node.removeEventListener('touchstart',down); node.removeEventListener('touchend',up); node.removeEventListener('touchcancel',up);
       clearTimeout(s.timer);
     };
   },[]);
-  return <div className="wheel-field">
-    <div className="wheel-label" id={id+'label'}>{name}<small>{unit}</small></div>
+  return <div className={'wheel-field '+(required?'main':name)}>
+    <div className="wheel-label" id={id+'label'}>{!required && <i aria-hidden="true"/>}{name}<small>{unit}</small></div>
     <div className="wheel">
-      <span className="wheel-band" aria-hidden="true"/>
       <div className="wheel-scroll" ref={scroller} tabIndex={0} role="spinbutton" data-start={first?'':undefined}
         aria-labelledby={id+'label'} aria-valuemin={0} aria-valuemax={max} aria-valuenow={known?amount:undefined}
         aria-valuetext={known?number(amount)+' '+unit:empty?'Not entered':raw} aria-required={required || undefined}
@@ -207,54 +236,52 @@ function Wheel({name,values,set,step,first=false}) {
           const i = indexNow();
           const to = {ArrowUp:i+1,ArrowDown:i-1,PageUp:i+10,PageDown:i-10,Home:0,End:places.length-1}[e.key];
           if (to!==undefined) { e.preventDefault(); go(to); }
-          else if (e.key==='Enter') { e.preventDefault(); input.current.focus(); }
         }}
         onClick={e=>{
           const item = e.target.closest('.wheel-item');
           if (!item || state.current.dragged) return;
-          const i = +item.dataset.i;
-          if (i===indexNow()) input.current.focus(); else go(i);
+          go(+item.dataset.i);
         }}
         // A mouse drags the numbers too. Touch and the mouse wheel use the browser's own scrolling.
         onPointerDown={e=>{
-          state.current.dragged = false;
+          const s = state.current;
+          s.dragged = false;
+          if (sound) wakeSound();
           if (e.pointerType!=='mouse' || e.button!==0) return;
           e.preventDefault();
           e.currentTarget.focus({preventScroll:true});
-          state.current.drag = {id:e.pointerId,y:e.clientY,top:e.currentTarget.scrollTop};
+          s.drag = {id:e.pointerId,y:e.clientY,top:e.currentTarget.scrollTop};
         }}
         onPointerMove={e=>{
-          const d = state.current.drag;
+          const s = state.current, d = s.drag;
           if (d?.id!==e.pointerId) return;
-          if (!state.current.dragged && Math.abs(e.clientY-d.y)<4) return;
-          if (!state.current.dragged) { state.current.dragged = true; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.classList.add('dragging'); }
+          if (!s.dragged && Math.abs(e.clientY-d.y)<4) return;
+          if (!s.dragged) { s.dragged = true; e.currentTarget.setPointerCapture(e.pointerId); e.currentTarget.classList.add('dragging'); }
           e.currentTarget.scrollTop = d.top-(e.clientY-d.y);
         }}
         onPointerUp={e=>{
-          const d = state.current.drag;
+          const s = state.current, d = s.drag;
           if (d?.id!==e.pointerId) return;
-          state.current.drag = null;
-          if (!state.current.dragged) return;
+          s.drag = null;
+          if (!s.dragged) return;
           e.currentTarget.classList.remove('dragging');
-          const i = indexNow();
-          go(i,false);
+          go(indexNow(),false);
           commit();
         }}>
         {places.map((v,i)=><div key={v===null?'none':v} className="wheel-item" data-i={i} aria-hidden="true">{v===null?'—':number(v)}</div>)}
       </div>
-      <input ref={input} className="wheel-input" type="text" name={name} aria-label={name+' ('+unit+'), exact amount'} inputMode="decimal"
-        required={required} value={raw??''} autoComplete="off" placeholder="—" enterKeyHint="done" pattern={numericPattern}
-        onFocus={e=>{typing.current = true; focusValue(e);}} onBlur={()=>{typing.current = false; refresh(n=>n+1);}} onKeyDown={e=>{ if (e.key==='Enter') { e.preventDefault(); scroller.current.focus({preventScroll:true}); } }}
-        onChange={e=>set(v=>({...v,[name]:e.target.value}))}/>
+      {/* Carries the value for the form's checks. Nothing is typed here: the wheel is the only way in. */}
+      <input className="wheel-input" type="text" name={name} required={required} value={raw??''} pattern={numericPattern}
+        tabIndex={-1} aria-hidden="true" inputMode="none" autoComplete="off" onChange={()=>{}}/>
     </div>
   </div>;
 }
 
-function ActionRow({error,submitText,remove,library,total}) {
+function ActionRow({error,submitText,remove,total}) {
   return <div className="sheet-footer">
     {error && <div className="form-error" role="alert">{error}</div>}
     <div className="submit-row">
-      {remove && <button type="button" className="remove" aria-label={library?'Remove saved food':'Delete entry'} onClick={remove}><Trash2 size={20}/></button>}
+      {remove && <button type="button" className="remove" aria-label="Delete entry" onClick={remove}><Trash2 size={20}/></button>}
       <button className="primary" aria-label={submitText} aria-describedby={Number.isFinite(total)?'serving-total':undefined}>
         {submitText}{Number.isFinite(total) && <span id="serving-total" aria-live="polite">· {number(total)} kcal</span>}
       </button>
@@ -273,7 +300,8 @@ function validate(form,setError,goal=false) {
     invalid.value.startsWith('-')?'Enter zero or more for '+name.toLowerCase()+'.':
     'Enter up to five digits and two decimal places for '+name.toLowerCase()+'.';
   setError(message);
-  invalid.focus();
+  // A wheel's value is turned, not typed, so the wheel takes the focus.
+  (invalid.closest('.wheel')?.querySelector('.wheel-scroll') || invalid).focus();
   invalid.scrollIntoView({block:'nearest'});
   return false;
 }
@@ -318,8 +346,8 @@ function FoodFields({values,set,first,nameRequired,perServing,sliders}) {
   if (sliders) return <>
     <div className="wheel-name">{name}</div>
     <div className="wheels">
-      <Wheel name="Calories" values={values} set={set} step={sliders.kcal} first={first}/>
-      {macros.map(k=><Wheel key={k} name={k} values={values} set={set} step={sliders.g}/>)}
+      <Wheel name="Calories" values={values} set={set} step={sliders.kcal} sound={sliders.sound} first={first}/>
+      {macros.map(k=><Wheel key={k} name={k} values={values} set={set} step={sliders.g} sound={sliders.sound}/>)}
     </div>
     <MicroLink values={values} set={set} perServing={perServing}/>
   </>;
@@ -349,8 +377,7 @@ function PortionPreview({values,qty}) {
 }
 
 export function Editor({kind,item,meal:initialMeal,saved,log,showRecent,sliders,submit,remove}) {
-  const library = kind==='save'||kind==='favorite';
-  const editing = kind==='edit'||kind==='favorite';
+  const editing = kind==='edit';
   const recent = kind==='add' && showRecent?recentFoods(log):[];
   const [meal,setMeal] = useState(item?.meal||initialMeal);
   const [values,set] = useState(item?.perServing?{...item.perServing,name:item.name}:item||{});
@@ -365,13 +392,12 @@ export function Editor({kind,item,meal:initialMeal,saved,log,showRecent,sliders,
   if (kind==='add' && saved.length) options.push('Saved foods');
   if (recent.length) options.push('Recent');
   const picking = source!=='New food' && !picked;
-  const portion = !library && (picked || editing);
-  const nameRequired = library||bookmark;
+  const portion = picked || editing;
   const fields = useRef(null);
   const qty = parse(amount);
   const per = parse(values.Calories);
   const total = qty>0 && qty<=100 && per>=0 && values.Calories!=='' ? round(qty*per) : null;
-  const submitText = editing?'Save changes':library?'Save food':'Add to '+meal;
+  const submitText = editing?'Save changes':'Add to '+meal;
 
   function switchSource(next) {
     if (picked) {
@@ -412,9 +438,9 @@ export function Editor({kind,item,meal:initialMeal,saved,log,showRecent,sliders,
   }
   return <form onSubmit={apply} noValidate onInput={()=>setError('')}>
     <div className="sheet-scroll" ref={fields}>
-      {!library && <div className="segmented meals-choice" role="group" aria-label="Meal">
+      <div className="segmented meals-choice" role="group" aria-label="Meal">
         {meals.map(m=><button key={m} type="button" aria-pressed={meal===m} onClick={()=>setMeal(m)}>{m}</button>)}
-      </div>}
+      </div>
       {picked ? <div className="source-return">
         <button type="button" onClick={()=>switchSource(picked)}><ChevronLeft size={16}/>{picked}</button>
         <button type="button" onClick={()=>switchSource('New food')}>{draft.current && (draft.current.values.name || draft.current.values.Calories)?'Resume entry':'New food'}</button>
@@ -434,15 +460,15 @@ export function Editor({kind,item,meal:initialMeal,saved,log,showRecent,sliders,
             }}>Nutrition per serving<ChevronDown className="chevron" size={18}/></button>
           </> : portion && <div className="per-serving">Per serving</div>}
           <div hidden={!!picked&&!adjust}>
-            <FoodFields values={values} set={set} first={kind==='add'&&!item&&!picked} nameRequired={nameRequired}
-              perServing={!!portion||library} sliders={sliders}/>
+            <FoodFields values={values} set={set} first={kind==='add'&&!item&&!picked} nameRequired={bookmark}
+              perServing={!!portion} sliders={sliders}/>
           </div>
-          {!library && !picked && <button className="bookmark-toggle" type="button" aria-pressed={bookmark} onClick={()=>{toggle(!bookmark);setError('');}}>
+          {!picked && <button className="bookmark-toggle" type="button" aria-pressed={bookmark} onClick={()=>{toggle(!bookmark);setError('');}}>
             <Bookmark size={18} fill={bookmark?'currentColor':'none'}/>Save to my foods
             <span className="check"/>
           </button>}
         </>}
     </div>
-    {!picking && <ActionRow error={error} submitText={submitText} remove={editing?remove:null} library={library} total={portion?total:null}/>}
+    {!picking && <ActionRow error={error} submitText={submitText} remove={editing?remove:null} total={portion?total:null}/>}
   </form>;
 }

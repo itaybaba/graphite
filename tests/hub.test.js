@@ -114,7 +114,7 @@ test('saved foods, goals, targets and settings', async () => {
   } finally { await w.end(); }
 });
 
-test('a retired exercise is left out of search but keeps its real name and data where it is used', async () => {
+test('an exercise no longer offered is left out of search but keeps its real name and data where it is used', async () => {
   const w = await world(), c = await w.assistant();
   try {
     assert.equal((await use(c, 'search_exercises', { search: 'atlas stones' })).found, 0);
@@ -126,7 +126,7 @@ test('a retired exercise is left out of search but keeps its real name and data 
     assert.equal((await use(c, 'search_exercises', { search: 'atlas stones' })).found, 1);
     // The joint actions come up for "joint", and the new basics by name.
     const j = await use(c, 'search_exercises', { search: 'joint', limit: 100 });
-    assert.equal(j.found, 34); assert.ok(j.exercises.every(x => x.movement === 'Joint Action' && x.logged_as === 'weight_and_reps'));
+    assert.equal(j.found, 95); assert.ok(j.exercises.every(x => x.movement === 'Joint Action' && x.logged_as === 'weight_and_reps'));
     assert.ok((await use(c, 'search_exercises', { search: 'cable lateral raise' })).exercises.some(x => x.name === 'Cable Lateral Raise'));
   } finally { await w.end(); }
 });
@@ -169,11 +169,11 @@ test('plans, workouts and exercises', async () => {
     const mine = await use(c, 'create_custom_exercise', { name: 'Sled push', main_muscle: 'Quads', other_muscles: ['Glutes'], equipment: 'Other', logged_as: 'reps_and_duration' });
     await until(() => app.S.custom.length === 1 && app.S.favs.includes('Pullups') && app.S.goals['Barbell Bench Press - Medium Grip'] === 100 && app.S.notes.Pullups?.[0].t === 'Use the wide bar', 'exercise details in the app');
     const info = await use(c, 'get_exercise', { exercise: 'pullups' }); assert.equal(info.favorite, true); assert.equal(info.notes.length, 1); assert.ok(info.steps.length > 0);
-    // A note that pops up once in the next workout: armed in the app, marked as such for the assistant, blank text refused like in the app.
-    const popped = await use(c, 'add_exercise_note', { exercise: 'Pullups', text: 'Grip wider today', pop_up_next_session: true }); assert.equal(popped.note.pops_up_next_session, true);
+    // A pop-up note: armed in the app, marked as such for the assistant, blank text refused like in the app.
+    const popped = await use(c, 'add_exercise_note', { exercise: 'Pullups', text: 'Grip wider today', pop_up: true }); assert.equal(popped.note.pop_up, true); assert.match(popped.note.time, /^\d\d:\d\d$/);
     await until(() => app.S.notes.Pullups?.some(n => n.id === popped.note.id && n.pop === true && n.at > 0), 'the popup note in the app');
-    assert.deepEqual((await use(c, 'get_exercise', { exercise: 'pullups' })).notes.map(n => !!n.pops_up_next_session).sort(), [false, true]);
-    await refuses(c, 'add_exercise_note', { exercise: 'Pullups', text: '   ', pop_up_next_session: true }, /text/i);
+    assert.deepEqual((await use(c, 'get_exercise', { exercise: 'pullups' })).notes.map(n => !!n.pop_up).sort(), [false, true]);
+    await refuses(c, 'add_exercise_note', { exercise: 'Pullups', text: '   ', pop_up: true }, /text/i);
     await use(c, 'delete_exercise_note', { exercise: 'Pullups', note_id: popped.note.id });
     await use(c, 'delete_exercise_note', { exercise: 'Pullups', note_id: info.notes[0].id });await use(c, 'update_custom_exercise', { id: mine.created.id, name: 'Prowler push' }); await use(c, 'set_available_weights', { equipment: 'Dumbbell', weights_kg: [10, 5, 20] });
     await until(() => app.S.custom[0]?.name === 'Prowler push' && !app.S.notes.Pullups && app.S.weights.Dumbbell?.on.join() === '5,10,20', 'more exercise details in the app');

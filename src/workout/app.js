@@ -1,8 +1,10 @@
 // Taps, typing, dragging, timers and the page stack. Markup is in ui.js, state and maths in core.js.
 import { workoutKey, validWorkout, readWorkout, damaged, runId, waiting } from './store.js';
 import { native, store } from '../native.js';
-import { host, root, wrap, $, $$, esc, uid, clamp, clone, num, val, plural, keyOf, today, md, clock, LIB, ex, GROUPS, TYPES, cols, label, share, count, levels, rm, best, volume, freshSets, newEx, S, setS, plan, day, fixSel, tag, ring, GOALS, LEVELS, MUS, EQUIP, RT } from './core.js';
-import { historyMore, ic, ib, txt, go1, sHead, home0, setLine, bar, allPlans, planForm, dayForm, pickDay, LIM, KINDS, exList, pickPage, filterSheet, customForm, detail, goalPage, notesPage, noteForm, popSheet, workout, endPage, bodySheet, superSheet, swapSheet, intSheet, restSheet, weightSheet, ask, setView } from './ui.js';
+import { saveText } from '../savefile.js';
+import { readPlan, writePlan } from './planfile.js';
+import { host, root, wrap, $, $$, esc, uid, clamp, clone, search, num, val, plural, keyOf, today, md, clock, LIB, ex, GROUPS, TYPES, cols, label, share, count, levels, rm, best, volume, freshSets, newEx, S, setS, plan, day, fixSel, tag, ring, GOALS, LEVELS, MUS, EQUIP, RT } from './core.js';
+import { historyMore, ic, ib, txt, go1, sHead, home0, setLine, bar, allPlans, addPlan, planForm, dayForm, pickDay, LIM, KINDS, exList, pickPage, filterSheet, customForm, detail, goalPage, notesPage, noteForm, popSheet, workout, endPage, bodySheet, superSheet, swapSheet, restSheet, weightSheet, ask, unknownSheet, setView } from './ui.js';
 const stack = [], dlg = $('#dlg'), sht = $('#sht'), toastEl = $('#toast'); let sh = null, toastT;
 const top1 = () => stack.at(-1), cur = () => top1()?.F, pageF = fn => stack.findLast(s => s.fn === fn)?.F;
 const hostEl = () => sht.open ? sht : dlg.open ? dlg : wrap;
@@ -26,11 +28,11 @@ function draw(keep) {
   dlg.className = r.c || ''; $('#dh').innerHTML = r.head; b.innerHTML = r.h; $('#df').innerHTML = r.foot || ''; if (!dlg.open) dlg.showModal(); b.scrollTop = y; tint(); tickUI();
   const f = key && $(key, dlg) || (!keep || key) && $('#dt'); if (f) f.focus({ preventScroll: true }); fillHistory(); popNotes();
 }
-// Notes saved with "Pop up next session" show over the running workout when it is on their exercise. A sheet that is open goes first.
-// They stay armed until the popup is closed, so a reload shows them again. The popup is a sheet: the workout and its timers carry on under it.
+// Pop-up notes show over the running workout when it is on their exercise, once in each workout. A sheet that is open goes first.
+// Until the popup is closed it counts as unseen, so a reload shows it again. The popup is a sheet: the workout and its timers carry on under it.
 function popNotes() {
   const r = S.run; if (!r || sht.open || top1()?.fn !== workout) return; const x = r.ex[r.i]?.x, l = x ? waiting(S, x) : []; if (!l.length) return;
-  const ids = l.map(n => n.id); sheet(popSheet, { x, l, after: () => { (S.notes[x] || []).forEach(n => { if (ids.includes(n.id)) delete n.pop; }); save(); } }, 'mid'); $('#pnt', sht)?.focus({ preventScroll: true });
+  const ids = l.map(n => n.id), at = r.start; sheet(popSheet, { x, l, after: () => { (S.notes[x] || []).forEach(n => { if (ids.includes(n.id)) n.seen = at; }); save(); } }, 'mid'); $('#pnt', sht)?.focus({ preventScroll: true });
 }
 function fillHistory() {
   const m = $('.more-hist', dlg), F = m && cur(); if (!m) return;
@@ -66,7 +68,7 @@ function beep(n = 2) { try { for (let i = 0; i < n; i++) { const o = audio.creat
 // Undo for the last change ends here. After Finish it would take the saved workout away again.
 function begin(exs, i, auto) { if (S.run) return; undoTo = putBack = null; toastEl.hidden = true; requestAnimationFrame(() => setTimeout(wake)); // sound takes a moment to set up, so the screen goes first
   const d = day(); S.run = { day: d.id, plan: S.cur, name: `${d.name} Workout`, start: Date.now(), i, ex: clone(exs), auto: !!auto }; if (auto) work(); save(); render(); }
-function work() { const r = S.run, s = r.ex[r.i].sets.find(q => !q.done); r.work = null; if (!s) return; const n = s.iv || (auto1(r) ? S.auto : 0); if (n) r.work = { until: Date.now() + n * 1000, total: n }; }
+function work() { const r = S.run, s = r.ex[r.i].sets.find(q => !q.done); r.work = null; if (!s) return; const n = auto1(r) ? S.auto : 0; if (n) r.work = { until: Date.now() + n * 1000, total: n }; }
 const auto1 = r => r.auto;
 // Takes an exercise out of the running workout only; the plan keeps it. Undo puts it back without losing sets logged since.
 function removeRun(v) {
@@ -119,9 +121,16 @@ const shareText = (t, text) => sheet(() => `${sHead(t, '', '', ib('x', 'shut', '
 const planText = p => `${p.name}\n${p.level}, ${p.goal}\n${p.note ? p.note + '\n' : ''}` + p.days.map(d => `\n${tag(d, p)} ${d.name}\n${d.ex.map(e => `- ${ex(e.x).name}: ${setLine(e)}`).join('\n')}`).join('\n');
 const planF = p => ({ id: p?.id, name: p?.name || '', type: p?.type || 'week', goal: p?.goal || GOALS[0], level: p?.level || LEVELS[0], note: p?.note || '', lv: p ? levels(share(p.days.flatMap(d => count(d.ex)))) : {} });
 const copyDay = d => ({ ...clone(d), id: uid(), ex: d.ex.map(e => ({ ...clone(e), id: uid() })) });
+// Opens a plan file. It is always added as a new plan, so nothing that is there can be lost, and the current plan stays the current one.
+const planPick = Object.assign(document.createElement('input'), { type: 'file', accept: '.json,application/json', hidden: true }); wrap.append(planPick);
+planPick.addEventListener('change', async () => {
+  const file = planPick.files[0]; if (!file) return; let got;
+  try { if (file.size > 2e6) throw Error(); const raw = await file.text(); got = readPlan(raw, { own: S.custom, lib: LIB, uid, fresh: e => freshSets(e.id, e.rt) }); } catch (e) { return toast(e.told ? e.message : 'This file is not a workout plan.'); } finally { planPick.value = ''; }
+  commit(`${got.plan.name} imported`, () => { S.plans.push(got.plan); S.custom.unshift(...got.custom); }); if (got.unknown.length) sheet(unknownSheet, { l: got.unknown }, 'mid');
+});
 const editDay = (d, isNew) => go(dayForm, { d: clone(d), p: plan(), isNew, orig: JSON.stringify(d) });
 const picker = (cb, more = {}) => go(pickPage, { kind: 'all', mus: [], eq: [], pt: '', sel: [], lim: LIM, cb, ...more });
-const alike = x => { const e = ex(x); return LIB.filter(o => o.id !== x && !o.old && o.p[0] === e.p[0] && (o.pt === 'Stretch / Mobility') === (e.pt === 'Stretch / Mobility')).map((o, i) => [o, (o.pt === e.pt ? 0 : 40) + (o.eq === e.eq ? 0 : 2) + (o.rt === e.rt ? 0 : 30) + i / 6]).sort((a, b) => a[1] - b[1]).slice(0, 12).map(o => o[0]); };
+const alike = x => { const e = ex(x); if (!e.p.length) return search(LIB.filter(o => !o.old), e.name, LIB).slice(0, 12); return LIB.filter(o => o.id !== x && !o.old && o.p[0] === e.p[0] && (o.pt === 'Stretch / Mobility') === (e.pt === 'Stretch / Mobility')).map((o, i) => [o, (o.pt === e.pt ? 0 : 40) + (o.eq === e.eq ? 0 : 2) + (o.rt === e.rt ? 0 : 30) + i / 6]).sort((a, b) => a[1] - b[1]).slice(0, 12).map(o => o[0]); };
 const openSwap = (x, cb) => sheet(swapSheet, { x, l: alike(x), cb });
 const openDetail = (x, tab = 'g') => go(detail, { x, tab, range: 91, kind: 'rm' });
 const relist = () => { const F = cur(); $('#xl').innerHTML = exList(F); tint(); const f = $('#df .go'); if (f && !F.one) { f.textContent = `Add ${plural(F.sel.length, 'exercise')}`; f.disabled = !F.sel.length; } };
@@ -145,11 +154,11 @@ const A = {
   autogo() { const n = clamp(Math.round(val(sh.F.n)), 0, 3600); if (n < 5) return toast('Use at least 5 seconds.'); shut(); S.auto = n; begin(day().ex, 0, true); go(workout); showAct(); }, autooff() { S.run.auto = false; S.run.work = null; save(); draw(true); toast('Autoplay is off'); },
 
   // plans
-  plans() { go(allPlans); }, newplan() { const F = planF(); F.orig = JSON.stringify([F.name, F.type, F.goal, F.level, F.note]); go(planForm, F); }, editplan(v) { shut(); const F = planF(S.plans.find(p => p.id === v)); F.orig = JSON.stringify([F.name, F.type, F.goal, F.level, F.note]); go(planForm, F); },
-  planmenu() { const id = S.cur; sheet(() => `<i class="grab"></i><div class="bm">${[['edit', 'Edit', 'editplan'], ['copy', 'Copy', 'copyplan'], ['share', 'Share', 'shareplan']].map(([i, t, a]) => `<button data-a="${a}" data-v="${id}">${ic(i)}${t}</button>`).join('')}</div><div class="bm"><button class="red" data-a="delplan" data-v="${id}">${ic('bin')}Delete</button></div>`); },
-  pcmenu(v, el) { menu(el, [['Edit', 'editplan', v], ['Share', 'shareplan', v], ['Copy', 'copyplan', v], ['Delete', 'delplan', v, '', 'red']]); }, useplan(v) { if (S.run && v !== S.cur) return toast('End the running workout before you change plans.'); S.cur = v; S.sel = null; fixSel(); setView('over'); save(); home(); },
+  plans() { go(allPlans); }, addplan() { sheet(addPlan, {}, 'mid'); }, newplan() { const F = planF(); F.orig = JSON.stringify([F.name, F.type, F.goal, F.level, F.note]); go(planForm, F); }, editplan(v) { shut(); const F = planF(S.plans.find(p => p.id === v)); F.orig = JSON.stringify([F.name, F.type, F.goal, F.level, F.note]); go(planForm, F); },
+  pcmenu(v, el) { menu(el, [['Edit', 'editplan', v], ['Share', 'shareplan', v], ['Save to file', 'fileplan', v], ['Copy', 'copyplan', v], ['Delete', 'delplan', v, '', 'red']]); }, useplan(v) { if (S.run && v !== S.cur) return toast('End the running workout before you change plans.'); S.cur = v; S.sel = null; fixSel(); setView('over'); save(); home(); },
   saveplan() { const F = cur(), name = F.name.trim(); if (!name) return toast('Give the plan a name.'); const isNew = !F.id; if (isNew && S.run) return toast('End the running workout before you start a new plan.'); stack.length = isNew ? 0 : stack.length - 1; draw(); commit(isNew ? `${name} created` : 'Plan saved', () => { const d = { name, type: F.type, goal: F.goal, level: F.level, note: F.note.trim() }; if (isNew) { const p = { id: uid(), days: [], ...d }; S.plans.push(p); S.cur = p.id; S.sel = null; setView('over'); } else Object.assign(S.plans.find(p => p.id === F.id), d); }); },
   copyplan(v) { shut(); const p = S.plans.find(x => x.id === v); commit(`${p.name} copied`, () => { S.plans.push({ ...clone(p), x: undefined, id: uid(), name: `${p.name} copy`, days: p.days.map(copyDay) }); }); }, shareplan(v) { shut(); const p = S.plans.find(x => x.id === v); shareText('Share plan', planText(p)); },
+  fileplan(v) { shut(); closePop(); const p = S.plans.find(x => x.id === v), name = p.name.replace(/[^\p{L}\p{N} _-]+/gu, ' ').trim().slice(0, 60) || 'plan'; saveText(`Graphite plan ${name}.json`, writePlan(p, ex)).then(ok => { if (ok && native) toast(`${p.name} saved`); }, () => toast('The file was not saved. Try again.')); }, importplan() { shut(); planPick.click(); },
   delplan(v) { shut(); const p = S.plans.find(x => x.id === v); if (S.run?.plan === v) return toast('End the running workout before you delete this plan.'); confirm1(`Delete ${esc(p.name)}?`, 'The plan and its days go. Workouts you logged stay in your history.', 'Delete', () => commit(`${p.name} deleted`, () => { S.plans = S.plans.filter(x => x.id !== v); })); },
   choose(v) { const F = cur(), L = { type: ['Day Type', [['week', 'Day of Week'], ['num', 'Numerical']]], goal: ['Training Goal', GOALS.map(g => [g, g])], level: ['Difficulty', LEVELS.map(g => [g, g])] }[v]; choose(...L, F[v], x => { F[v] = x; draw(true); }); },
   clr(v) { const F = cur(); if (v === 'd.name') F.d.name = ''; else F[v] = ''; draw(true); $(`[data-k="${v}"]`).focus(); },
@@ -161,7 +170,7 @@ const A = {
   pickday() { const F = cur(); go(pickDay, { v: F.d.rest ? 'rest' : F.d.day ?? 'any', type: F.p.type }); }, pickd(v) { cur().v = v; draw(true); }, pickdone() { const v = cur().v; stack.pop(); const d = cur().d; d.rest = v === 'rest'; d.day = v === 'rest' || v === 'any' ? null : +v; if (!d.rest) delete d.rest; draw(); },
   info(v) { openDetail(v); }, rmex(v) { const l = cur().d.ex; unlink(l, +v); l.splice(v, 1); draw(true); },
   swap(v) { const e = cur().d.ex[v]; openSwap(e.x, x => { e.x = x; e.sets = freshSets(x); draw(true); }); }, swapto(v) { const cb = sh.F.cb; shut(); cb(v); }, swapmore() { const { cb, x } = sh.F; shut(); picker(v => { back(); cb(v); }, { one: true, mus: [...ex(x).p] }); }, pickone(v) { cur().cb(v); },
-  interval(v) { sheet(intSheet, { e: cur().d.ex[v], after: () => draw(true) }); }, intset() { sheet(intSheet, { e: now1(), after: () => { if (S.run) save(); draw(true); } }); }, restset() { sheet(restSheet, { e: now1(), after: () => { if (S.run) save(); draw(true); } }); }, norest() { S.run.norest = !S.run.norest; if (S.run.norest) S.run.rest = null; save(); drawSheet(); },
+  restset() { sheet(restSheet, { e: now1(), after: () => { if (S.run) save(); draw(true); } }); }, norest() { S.run.norest = !S.run.norest; if (S.run.norest) S.run.rest = null; save(); drawSheet(); },
   settype(v, el) { const [i, j] = v.split('.'); A.types(cur().d.ex[i], +j, el); }, runtype(v, el) { A.types(now1(), +v, el); }, types(e, j, el) { const s = e.sets[j]; pop(el, `<h2>Set type<button class="ib" data-a="typeinfo" aria-label="What the set types mean">${ic('info')}</button></h2>${Object.entries(TYPES).map(([k, t]) => `<button data-a="type" data-v="${k}" class="ty"><b class="t${k}">${k === 'N' ? '1' : k}</b>${t}${(s.t || 'N') === k ? ic('check') : ''}</button>`).join('')}`); popEl.set = s; }, type(v, el, p) { p.set.t = v; if (S.run) save(); draw(true); },
   typeinfo() { sheet(() => `${sHead('Set types', '', '', ib('x', 'shut', 'Close'))}<div class="sc tips"><p><b>Working</b>A normal set. It counts towards volume and records.</p><p><b>Warm-up</b>Light weight to get ready. It is left out of volume and records.</p><p><b>Drop</b>Cut the weight straight after a hard set and keep going. It counts towards volume.</p><p><b>Failure</b>You go on until another clean rep is not possible. It counts towards volume.</p></div>`); },
   superset() { const l = cur().d.ex; if (l.length < 2) return toast('Add another exercise first.'); sheet(superSheet, { l: clone(l), to: l }); }, runsuper() { const l = W().ex; if (l.length < 2) return toast('This day has one exercise.'); sheet(superSheet, { l: clone(l), to: l }); }, sslink(v) { const e = sh.F.l[v]; e.ss ? delete e.ss : e.ss = true; drawSheet(); }, ssdone() { const { l, to } = sh.F; shut(); l.forEach((e, i) => { e.ss ? to[i].ss = true : delete to[i].ss; }); if (S.run) save(); draw(true); },
@@ -189,7 +198,7 @@ const A = {
   gear(v) { const g = gear(v); sheet(weightSheet, { eq: v, all: [...g.all], on: [...g.on] }, 'tall'); }, addw() { sh.F.add = true; drawSheet(); $('[data-k=nw]', sht).focus(); }, addwok() { const F = sh.F, w = val(F.nw); if (!w) return toast('Type a weight first.'); if (!F.all.includes(w)) F.all = [...F.all, w].sort((a, b) => a - b); if (!F.on.includes(w)) F.on.push(w); F.add = false; F.nw = ''; drawSheet(); }, allw() { const F = sh.F; F.on = F.on.length ? [] : [...F.all]; drawSheet(); }, savew() { const { eq, all, on } = sh.F; if (!on.length) return toast('Tick at least one weight.'); shut(); commit('Weights saved', () => { S.weights[eq] = { all, on: on.sort((a, b) => a - b) }; }); },
   startrun() { const F = cur(); begin(F.pre.ex, F.pre.i); F.pre = null; draw(true); }, logset() { const j = now1().sets.findIndex(s => !s.done); if (j >= 0) logSet(j); }, tick(v) { if (!S.run) return toast('Press Start workout first.'); const s = now1().sets[v]; if (!s.done) return logSet(+v); s.done = false; save(); refresh(); }, nextex() { const r = S.run, n = r.ex.length, o = Array.from({ length: n }, (_, q) => (r.i + 1 + q) % n).find(q => r.ex[q].sets.some(s => !s.done)); if (o === undefined) return go(endPage); A.jump(o); },
   runadd() { const s = now1().sets, { done, ...c } = s.at(-1); s.push(c); if (S.run) save(); draw(true); }, runless(sure) { const s = now1().sets; if (s.length < 2) return; if (s.at(-1).done && sure !== true) return confirm1('Delete a logged set?', 'The last set is already ticked off.', 'Delete', () => A.runless(true)); s.pop(); cur().key = null; if (S.run) save(); draw(true); },
-  restby(v) { const q = S.run.rest; q.until += +v * 1000; q.total = Math.max(5, q.total + +v); q.ch = true; if (q.until <= Date.now()) q.until = Date.now() + 300; save(); draw(true); showAct(); }, restsave() { const q = S.run.rest, e = S.run.ex.find(x => x.id === q.from); e?.sets.forEach(s => { s.rest = q.total; }); q.ch = false; const p = S.plans.find(x => x.id === S.run.plan)?.days.find(d => d.id === S.run.day)?.ex.find(x => x.id === q.from); p?.sets.forEach(s => { s.rest = q.total; }); save(); draw(true); toast(`Rest set to ${clock(q.total)}`); }, skip() { S.run.rest = null; if (S.run.auto) work(); save(); refresh(); }, workdone() { A.logset(); },
+  restby(v) { const q = S.run.rest; q.until += +v * 1000; q.total = Math.max(5, q.total + +v); if (q.until <= Date.now()) q.until = Date.now() + 300; save(); draw(true); showAct(); }, skip() { S.run.rest = null; if (S.run.auto) work(); save(); refresh(); }, workdone() { A.logset(); },
   nokeys() { const F = cur(); F.key = null; root.activeElement.blur(); draw(true); },
   key(v) { const F = cur(); if (!F.key) return; const [j, k] = F.key.split('.'), e = now1(), v0 = e.sets[j][k] || 0, i = $(`[data-r="${F.key}"]`);
     if (v === 'nx') { const c = cols(e.x).map(q => q[0]), n = c[c.indexOf(k) + 1]; const t = n ? `${j}.${n}` : e.sets[+j + 1] ? `${+j + 1}.${c[0]}` : `0.${c[0]}`; return $(`[data-r="${t}"]`).focus(); }
@@ -205,7 +214,7 @@ function onField(e) {
   const t = e.target, d = t.dataset, box = t.type === 'checkbox'; if ((box || t.type === 'date' || t.type === 'radio' ? 'change' : 'input') !== e.type) return;
   if (d.s) { const [i, j, k] = d.s.split('.'); cur().d.ex[i].sets[j][k] = val(t.value); return; }
   if (d.r) { const [j, k] = d.r.split('.'); now1().sets[j][k] = val(t.value); cur().fresh = false; if (S.run) save(); return; }
-  if (d.iv !== undefined) { sh.F.e.sets[d.iv].iv = Math.round(val(t.value)); return; } if (d.rs !== undefined) { sh.F.e.sets[d.rs].rest = Math.round(val(t.value)); return; }
+  if (d.rs !== undefined) { sh.F.e.sets[d.rs].rest = Math.round(val(t.value)); return; }
   if (d.w) { const F = sh.F, w = +d.w; F.on = t.checked ? [...F.on, w] : F.on.filter(x => x !== w); return; }
   if (d.pick) { const F = cur(); F.sel = t.checked ? [...F.sel, d.pick] : F.sel.filter(x => x !== d.pick); const f = $('#df .go'); f.textContent = `Add ${plural(F.sel.length, 'exercise')}`; f.disabled = !F.sel.length; return; }
   if (d.run) { S.run.name = t.value; save(); return; } if (!d.k) return; if (d.k === 'keep') { S.keep = t.checked; save(); return; }

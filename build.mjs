@@ -26,6 +26,7 @@ const css = (await source('src/styles.css')).replace('INTER_WOFF',font.toString(
 const licenses = await Promise.all(['react','react-dom','scheduler','lucide-react','@fontsource-variable/inter']
   .map(async name => name+'\n'+await source('node_modules/'+name+'/LICENSE')));
 licenses.push('react-native-body-highlighter (muscle map shapes)\n'+await source('src/workout/body-LICENSE.txt'));
+licenses.push('TinyTrain (exercise list)\n'+await source('src/workout/tinytrain-LICENSE.txt'));
 const page = id => `<!doctype html>
 <html lang="en">
 <head>

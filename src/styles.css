@@ -65,7 +65,7 @@ b,strong {font-weight:680}
     border-radius:clamp(0px,100dvh - 954px,34px);
   }
 }
-header,.actions,.split,.saved-tools,.calendar-head,.sheet-head,.meals-heading {display:flex;align-items:center;justify-content:space-between}
+header,.actions,.split,.calendar-head,.sheet-head,.meals-heading {display:flex;align-items:center;justify-content:space-between}
 header {min-height:44px;margin:0 2px var(--gap) 3px;gap:10px;flex-wrap:wrap}
 h1 {font-weight:680;font-size:2.125rem;line-height:1.16;letter-spacing:-.04em}
 h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
@@ -86,12 +86,8 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
   border-radius:100px;
 }
 .glass::before {background:linear-gradient(155deg,#ffffff55,#ffffff09 45%,#ffffff21)}
-.circle,.date-button {min-height:44px;position:relative}
+.circle {min-height:44px;position:relative}
 .circle {width:44px;border-radius:50%}
-.date-switch {display:flex;align-items:center}
-.date-button {font-weight:560;font-size:.875rem;padding:0 14px;gap:8px;white-space:nowrap}
-.date-button svg:last-child {color:#d4d4dd;margin-left:1px}
-.step-day {display:none;width:42px;min-height:44px}
 .food-header:has(.return-today) {display:grid;grid-template-columns:1fr auto 1fr;gap:8px}
 .return-today {
   position:relative;isolation:isolate;min-height:44px;border-radius:24px;padding-inline:15px;gap:6px;
@@ -179,7 +175,6 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
 }
 .meals-heading {margin:0 4px 2px}
 .meals-heading {min-height:44px}
-.meals-heading>button {font-size:.8125rem;min-height:44px;min-width:42px;gap:4px;color:var(--sub);padding:4px 5px 0}
 .notice-slot {container:notice / inline-size;min-width:0;flex:1;min-height:44px}
 .receipt {display:flex;align-items:center;justify-content:flex-end;gap:6px;color:var(--sub);font-size:13px;letter-spacing:-.012em;min-height:44px}
 .receipt span {text-align:right}
@@ -192,13 +187,14 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
 }
 .meal {border-radius:clamp(16px,2.25svh,21px)}
 .meal+.meal {margin-top:var(--meal-gap)}
-.meal>.meal-row,.filled-meal,.meal>.entries {padding-inline:var(--inset)}
-.meal>.meal-row {border-radius:inherit}
+.meal-head,.meal .entries {padding-inline:var(--inset)}
 .meal-row,.entry {width:100%;gap:13px;justify-content:flex-start;text-align:left;min-height:var(--meal-height,var(--row))}
 .meal-title {font-size:1rem;font-weight:510;letter-spacing:-.016em;display:flex;gap:5px;align-items:center}
 .meal-copy {min-width:0}
 .meal-title .chevron {margin-left:0}
-.meal-detail {overflow:hidden;display:block;text-overflow:ellipsis;white-space:nowrap;color:var(--sub);font-size:.8125rem;font-weight:450;margin-top:3px;letter-spacing:-.012em}
+.amount {white-space:nowrap}
+.amount b,.entry-label .amount b {font-weight:560;color:#e4e4eb}
+.meal-detail {display:block;color:var(--sub);font-size:.75rem;font-weight:450;margin-top:3px;letter-spacing:-.012em}
 .energy {color:var(--sub);font-size:.875rem;letter-spacing:-.012em;margin-left:auto;white-space:nowrap;font-weight:450;font-variant-numeric:tabular-nums}
 .meal-art {
   display:grid;place-items:center;width:var(--icon,38px);height:var(--icon,38px);flex-shrink:0;border-radius:50%;color:var(--tone);
@@ -213,28 +209,30 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
   width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;
   background:#ffffff10;color:#dcdce4;
 }
-.meal-row>.add {margin-left:auto}
 .meal-row:active:not(:disabled),.entry:active:not(:disabled),.wide-link:active:not(:disabled) {transform:none;opacity:.65}
 .meal-row:active .add,.meal-plus:active .add {background:#ffffff24}
-.filled-meal {display:flex;align-items:center}
-.filled-meal .meal-row {flex:1;padding-right:5px}
-.filled-meal .energy {color:#eeeef3;font-weight:540}
+.meal-head {display:flex;align-items:center}
+.meal-head .meal-row {flex:1;padding-block:6px;padding-right:5px}
 .meal-plus {min-width:48px;min-height:var(--meal-height);margin-right:-8px}
 .entries {padding-bottom:8px;animation:appear .17s}
-.entries .entry {padding-left:var(--indent);min-height:46px;padding-block:7px;color:#e4e4eb}
+.entries .entry::before,.entries .entry:not(:last-child)::after {content:'';position:absolute;top:0;left:calc(var(--icon) / 2 - 1.5px);border-left:3px solid #45464d;pointer-events:none}
+.entries .entry::before {width:calc(var(--indent) - var(--icon) / 2 - 7px);height:50%;border-bottom:3px solid #45464d;border-bottom-left-radius:10px}
+.entries .entry:first-child::before {top:-4px;height:calc(50% + 4px)}
+.entries .entry:not(:last-child)::after {height:100%}
+.entries .entry {position:relative;padding-left:var(--indent);min-height:46px;padding-block:7px;color:#e4e4eb}
 .entry:not(.meal-row) {gap:8px;font-size:.875rem}
 .entry>svg:last-child {color:var(--quiet)}
 .entry-label {min-width:0;display:flex;flex-direction:column;gap:4px;text-align:start;overflow-wrap:anywhere}
 .entry-label b {font-weight:520}
-.entry-label small {font-size:.8125rem;color:var(--sub)}
+.entry-label small {font-size:.8125rem;font-weight:450;letter-spacing:-.012em;color:var(--sub)}
+.meal .entry-label small {font-size:.75rem}
 @container meals (max-width:18rem) {
   .meal-row {display:grid;grid-template-columns:var(--icon) minmax(0,1fr) auto;row-gap:3px;padding-block:8px}
   .meal-row .meal-art {grid-column:1;grid-row:1/3}
-  .meal-row .meal-copy,.meal-row .energy {grid-column:2;margin:0}
-  .meal-row .add {grid-column:3;grid-row:1/3}
-  .meal-row:has(>.add) .meal-copy {grid-row:1/3}
+  .meal-row .meal-copy {grid-column:2;grid-row:1/3;margin:0}
   .meal-title {overflow-wrap:anywhere}
   .entry:not(.meal-row) {padding-left:0;flex-wrap:wrap}
+  .entries .entry::before,.entries .entry:not(:last-child)::after {content:none}
 }
 
 .dock-wrap {
@@ -264,8 +262,8 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
   box-shadow:inset 0 1px 3px white,inset 0 -1px 3px #0002,0 3px 9px #0005;
 }
 
-/* Home and the saved food library */
-.home-energy,.overview,.recents,.favorites {padding:0 var(--inset)}
+/* Home and the saved food list */
+.home-energy,.overview,.recents {padding:0 var(--inset)}
 .home-energy {padding-top:var(--inset)}
 .overview,.recents {padding-top:6px}
 .recents h2,.heading {min-height:44px;display:flex;align-items:center}
@@ -300,11 +298,7 @@ strong small {font-size:1.25rem;font-weight:510;letter-spacing:-.02em;color:var(
 .empty {padding:16px 0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center}
 .empty h2 {margin:18px 0 7px}
 .empty p,.favorites p {max-width:250px;color:var(--sub);font-size:15px;line-height:1.55}
-.empty .primary {margin-top:24px;width:auto;padding:0 24px}
 .medallion {display:grid;place-items:center;width:78px;height:78px}
-.saved-tools {margin-bottom:18px;gap:10px}
-.saved-tools button {padding:0 5px;min-height:44px;font-size:14px}
-.saved-tools .primary {padding:0 16px;width:auto;flex:none}
 .favorite {display:flex;align-items:center;gap:8px}
 .favorite button:first-child {flex:1;justify-content:flex-start;gap:13px;padding:15px 0}
 .favorite button:first-child svg {color:#cacacf}
@@ -347,7 +341,6 @@ dialog::backdrop {background:#0009;backdrop-filter:blur(5px)}
 .calendar .has-log::after {bottom:1px}
 .outside {color:var(--quiet)}
 .calendar [aria-current=date] {color:#ffb768}
-.sheet .favorites {padding:0}
 .segmented {display:flex;padding:4px;border-radius:17px;gap:2px;background:#0004;margin:1px 0 18px}
 .segmented button {flex:1;font-size:.8125rem;font-weight:550;min-height:42px;border-radius:13px;color:var(--sub)}
 .segmented [aria-pressed=true] {background:#ffffff22;box-shadow:inset 0 1px .5px #ffffff24;color:var(--ink)}
@@ -378,44 +371,44 @@ dialog::backdrop {background:#0009;backdrop-filter:blur(5px)}
 input::placeholder {color:#b7b7c1;opacity:1}
 .field small {font-size:.8125rem;color:var(--sub)}
 .goal-fields {margin:2px 0 3px;gap:18px 12px}
-/* Number wheels instead of typed amounts (Settings > Quick Add). The browser's own scrolling and snapping move them. */
-.wheel-name {margin-bottom:14px}
-.wheels {--row:38px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:0 0 18px}
-.wheel-label {display:flex;flex-direction:column;align-items:center;font-size:.8125rem;font-weight:560;color:#dddde4;line-height:1.25;margin-bottom:6px}
-.wheel-label small {font-size:.75rem;font-weight:480;color:var(--sub)}
-.wheel {position:relative;height:calc(var(--row) * 5)}
-.wheel-band {position:absolute;inset:calc(var(--row) * 2) 0 auto;height:var(--row);border-radius:12px;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff0d}
-.wheel:has(.wheel-scroll:focus-visible) .wheel-band {outline:2px solid var(--ink);outline-offset:1px}
+/* Number wheels instead of typed amounts (Settings > Quick Add): four columns, three values tall, one band across
+   all of them. Calories is the main wheel, the macros are smaller. The browser's own scrolling and snapping move
+   them. Nothing in a wheel is restyled while it turns: every row looks the same, and the bright middle and the faded
+   rows around it come from a fixed mask and the band behind it. */
+.wheel-name {margin-bottom:16px}
+.wheels {
+  --row:40px;--h:124px;--label:20px;--pad:calc((var(--h) - var(--row)) / 2);
+  position:relative;display:grid;grid-template-columns:minmax(0,1.5fr) repeat(3,minmax(0,1fr));margin:0 0 18px;
+}
+.wheels::before {content:"";position:absolute;inset:calc(var(--label) + var(--pad)) 0 auto;height:var(--row);border-radius:13px;background:#ffffff12;border:1px solid #ffffff0b}
+.wheel-field {--size:min(1.25rem,5.4vw)}
+.wheel-field.main {--size:min(1.75rem,7.4vw)}
+.wheel-label {display:flex;align-items:center;justify-content:center;gap:5px;height:var(--label);line-height:1.25;font-size:.75rem;font-weight:520;color:var(--sub);white-space:nowrap}
+.wheel-label i {width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.wheel-label small {font-size:.75rem;font-weight:460;color:var(--quiet)}
+.main .wheel-label {font-size:.8125rem;color:var(--ink)}
+.wheel {position:relative;height:var(--h)}
+.wheel:has(.wheel-scroll:focus-visible) {outline:2px solid var(--ink);outline-offset:-2px;border-radius:12px}
 .wheel-scroll {
   position:relative;height:100%;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
-  scroll-snap-type:y mandatory;padding-block:calc(var(--row) * 2);scrollbar-width:none;outline:none;
+  scroll-snap-type:y mandatory;padding-block:var(--pad);scrollbar-width:none;outline:none;
   touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:grab;
-  -webkit-mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent);
-  mask-image:linear-gradient(transparent,#000 32%,#000 68%,transparent);
+  --fade:linear-gradient(#0000,#0000008c calc(50% - var(--row) * .6),#000 calc(50% - var(--row) * .46),#000 calc(50% + var(--row) * .46),#0000008c calc(50% + var(--row) * .6),#0000);
+  -webkit-mask-image:var(--fade);mask-image:var(--fade);
 }
 .wheel-scroll::-webkit-scrollbar {display:none}
 .wheel-scroll.dragging {scroll-snap-type:none;cursor:grabbing}
 .wheel-item {
-  height:var(--row);display:flex;align-items:center;justify-content:center;scroll-snap-align:center;scroll-snap-stop:normal;
-  font-size:min(1.3125rem,5.5vw);font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;white-space:nowrap;
-  color:#8b8c95;transform:scale(.74);transition:transform .14s var(--ease),color .14s;
+  height:var(--row);display:flex;align-items:center;justify-content:center;scroll-snap-align:center;
+  font-size:var(--size);font-weight:590;letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap;color:var(--ink);
 }
-.wheel-item.on {color:var(--ink);transform:none}
-.wheel-input {
-  position:absolute;inset:calc(var(--row) * 2) 0 auto;height:var(--row);width:100%;border-radius:12px;
-  text-align:center;font-size:min(1.3125rem,5.5vw);font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums;
-  background:#2c2d33;color:var(--ink);caret-color:var(--ink);opacity:0;pointer-events:none;
-}
-.wheel-input:focus {opacity:1;pointer-events:auto;outline:2px solid var(--ink);outline-offset:1px}
-:root.reduce-motion .wheel-item {transition:none}
-@media (prefers-reduced-motion:reduce) {.wheel-item {transition:none}}
+.wheel-input {position:absolute;inset:var(--pad) 0 auto;height:var(--row);width:100%;opacity:0;pointer-events:none}
 .sheet .disclosure,.bookmark-toggle {min-height:50px;font-size:.9375rem}
 .check {margin-left:auto;width:34px;height:22px;border-radius:22px;display:flex;align-items:center;background:#65656c;padding:3px;color:transparent}
 .check::after {display:block;content:"";width:16px;height:16px;border-radius:50%;background:white;transition:transform .18s var(--ease)}
 [aria-pressed=true] .check {background:#49ce7f}
 [aria-pressed=true] .check::after {transform:translateX(12px)}
 .show-more {margin:auto;min-height:48px}
-.favorite-edit {margin-left:auto;color:var(--sub)}
 .search input::-webkit-search-cancel-button {display:none}
 .search button {width:44px;height:44px;margin-right:-11px}
 @media (max-height:535px) {
@@ -444,28 +437,24 @@ input::placeholder {color:#b7b7c1;opacity:1}
 @media (hover:hover) {
   .tab:hover,.add:hover,.sheet-head .circle:hover {background-color:#ffffff0e}
   .meal-row:hover .add,.favorite button:hover .add,.meal-plus:hover .add,button[aria-pressed=false]:hover .day-label,.calendar button[aria-pressed=false]:hover span {background-color:#ffffff19}
-  .primary:hover,.quick:hover,.disclosure:hover,.date-switch button:hover,.actions .circle:hover {filter:brightness(1.09)}
+  .primary:hover,.quick:hover,.disclosure:hover,.actions .circle:hover {filter:brightness(1.09)}
 }
 @media (max-width:375px) {
   :root {--radius:23px;--inset:16px;--gutter:14px}
   .actions {gap:7px}
-  .date-button {padding:0 12px;gap:6px}
   .macro-name,.field>span:first-child {font-size:.8125rem}
   .field .input {padding:0 9px}
   .meal-row {gap:10px}
   .meal-title {font-size:.9375rem}
   .meal-list {--indent:calc(var(--icon) + 10px)}
   .meals-choice button {font-size:.75rem}
-  .saved-tools .primary {padding:0 10px}
 }
 @media (max-width:345px) {
   .meal-row {gap:8px}
   .meal-list {--indent:calc(var(--icon) + 8px)}
-  .energy,.date-button {font-size:.8125rem}
+  .energy {font-size:.8125rem}
   h1 {font-size:1.875rem}
   .macro-fields,.name-cal {gap:6px}
-  .saved-tools {flex-wrap:wrap}
-  .date-button {padding:0 9px}
   .calendar button span {width:32px}
 }
 @media (max-height:775px) {
@@ -484,7 +473,7 @@ input::placeholder {color:#b7b7c1;opacity:1}
 }
 @media (min-height:641px) and (max-height:679px) {
   :root {--row:clamp(44px,calc(13svh - 40px),48px)}
-  .filled-meal .meal-row {min-height:50px}
+  .meal-head .meal-row {min-height:50px}
 }
 @media (max-height:640px) {
   :root {
@@ -502,13 +491,10 @@ input::placeholder {color:#b7b7c1;opacity:1}
   .food-header {margin-bottom:clamp(0px,calc(6svh - 35px),3px)}
   .date-strip .day-label {padding-block:3px;gap:1px}
   .meals-heading {min-height:32px}
-  .step-day {display:flex}
-  .date-button {padding:0 2px}
-  .date-button svg {display:none}
   .meal-list {--icon:32px}
   .meal-art svg {width:21px;height:21px}
   .meal-list .add {width:30px;height:30px}
-  .filled-meal .meal-row {min-height:52px}
+  .meal-head .meal-row {min-height:52px}
 }
 @media (max-width:699px) and (max-height:619px) {
   /* Keep notices and collapse controls when present, even on the shortest screens. */

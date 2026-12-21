@@ -3,7 +3,7 @@
 A calorie, nutrition and workout tracker for your phone. It works offline, keeps your data on your own device, and has no accounts, ads or analytics.
 
 - **Food**: log calories, protein, carbs and fat by meal, plus 13 vitamins and 14 minerals, each with a daily target.
-- **Workout**: build plans, log sets, and look back at your history. 545 gym exercises are included, plus 34 basic joint actions such as Elbow Flexion (search "joint") for a movement that has no entry of its own.
+- **Workout**: build plans, log sets, and look back at your history. The exercise list is TinyTrain's 742 lifts and joint actions, plus 20 kinds of cardio. Search forgives spelling slips and knows other names and muscles in everyday words ("inner thighs", "rdl", "side delts"); "joint" lists the joint actions, for a movement that has no entry of its own.
 - **Android app**: the same app as an APK.
 - **Your own server**: an optional program for your computer that keeps a second copy and lets an assistant such as Claude read and change your data over MCP.
 
@@ -24,21 +24,47 @@ This makes `dist/index.html`, the whole app in one file. Open it in a modern bro
 - The ring fills as you log calories. Its center shows how many calories you have left or how far over your goal you are. Edit your targets in Settings > Tracking. The three bars track protein, carbs and fat in grams. A dash means no amounts were entered for that macro.
 - Tap a logged item to edit or remove it. Tap the meal name to expand or collapse a list of multiple foods. Undo reverses a recent change.
 - Food opens with today in the middle. Each arrow or side date moves one day. Tap the center date to open the calendar. The orange **Return to today** button appears when viewing a different day. A small orange dot marks a day with entries. Coming back to the app after five minutes or more shows today again, unless a sheet or Settings is open.
-- Turn on “Save to my foods” to reuse an entry or create it from Saved. Editing a saved food leaves previous log entries unchanged.
+- Turn on “Save to my foods” when you log a food to use it again later. The **Soon** tab is empty for now and is kept for a future feature.
 - Quick Add shows Saved foods and Recent when available. Tap a name to adjust servings or the plus to add the listed portion immediately. Recent contains up to 20 distinct named foods you have logged.
 - On the serving screen, tap the number to enter a custom amount. The plus and minus buttons adjust by half a serving. The macro preview and total calories reflect the selected amount. Editing “Nutrition per serving” here affects this log entry only.
-- Home shows the calories of each day of the week, which starts on Monday by default. Tap a day to open its log.
+- Home always shows today, with the calories of each day of the week, which starts on Monday by default. Tap a day to open its log.
 
 ## Workout
 
-The Workout tab starts empty. Tap **Create a plan** to add training days and exercises, then start a workout to log your sets. A running workout and its timers keep going while you use the other tabs. Workouts are saved on their own, apart from the food log. When you add a note to an exercise you can tick **Pop up next session**: the note then shows by itself, once, the next time a workout reaches that exercise.
+The Workout tab starts empty. Tap **Add plan** to add training days and exercises, then start a workout to log your sets. A running workout and its timers keep going while you use the other tabs. Workouts are saved on their own, apart from the food log. Every note keeps its date and time and stays with its exercise. When you add one you can tick **Pop-up note**: it then shows by itself in every later workout that reaches that exercise, until you delete it.
+
+### Plan files
+
+**Save to file** in a plan's menu writes the plan as JSON, and **Add plan** can import one from a file. An import is always a new plan; nothing you have is replaced. The fields have the names the assistant tools use, so an assistant can write a file too:
+
+```json
+{
+  "format": "graphite-workout-plan",
+  "version": 1,
+  "name": "Push Pull Legs",
+  "type": "weekly",
+  "goal": "Bulking",
+  "level": "Intermediate",
+  "days": [
+    { "name": "Push", "weekday": "Monday", "exercises": [
+      { "exercise": "Barbell Bench Press", "sets": [
+        { "count": 1, "type": "warmup", "weight_kg": 40, "reps": 10, "rest_seconds": 60 },
+        { "count": 3, "type": "working", "weight_kg": 80, "reps": 8, "rest_seconds": 120 }
+      ] }
+    ] },
+    { "name": "Rest", "weekday": "Tuesday", "rest_day": true }
+  ]
+}
+```
+
+Only `days` and the exercise names are needed. `type` is `weekly` or `numbered_days`; a set can also have `seconds`, `minutes`, `km` and `kcal`; `superset_with_next` ties an exercise to the next one; `custom_exercises` describes exercises that are not in the list. An exercise the app does not recognize is added as your own exercise with its name and sets, and no muscles light up for it.
 
 ## Settings
 
 Tap the gear on any tab. Back returns to the tab and date you were viewing. Choices are saved with the rest of your data.
 
 - **Tracking** lets you edit calorie and macro goals, set a daily target for each vitamin and mineral, show remaining or eaten calories in the ring, and choose which day starts each week.
-- **Quick Add** sets the default meal, the initial micronutrient entry units and whether to show recent foods. **Use sliders** turns calories (up to 2,000 kcal), protein (up to 200 g), carbs (up to 300 g) and fat (up to 150 g) into four number wheels side by side: drag or flick a number up or down and it settles on a value. The step is 5, 10, 25 or 50 kcal and 1, 5 or 10 g. Each wheel starts on a dash, which means not entered and is different from 0. Tap the number in the middle to type an exact amount, including one beyond the wheel or between its steps. Automatic chooses the meal by time of day. Tapping a specific meal’s plus always selects that meal.
+- **Quick Add** sets the default meal, the initial micronutrient entry units and whether to show recent foods. **Use sliders** turns calories (up to 2,000 kcal), protein (up to 200 g), carbs (up to 300 g) and fat (up to 150 g) into four number wheels side by side, with calories as the large main wheel: drag or flick a number up or down and it settles on a value, with a tick for each value it passes (a short vibration in the Android app, and a soft click sound that **Wheel sound** turns off). The step is 5, 10, 25 or 50 kcal and 1, 5 or 10 g. Each wheel starts on a dash, which means not entered and is different from 0. Automatic chooses the meal by time of day. Tapping a specific meal’s plus always selects that meal.
 - **App** lets you choose the start page and reduce motion. The app also honors the device’s reduced motion preference.
 - **Data & privacy** lets you download a JSON backup of this browser’s log, saved foods, goals, micronutrient targets, preferences and workouts. Keep the file private. Review the counts before you confirm a restore, which replaces the current data. A backup made before the Workout tab existed has no workouts, so restoring it leaves yours alone. Reset preferences keeps the log, saved foods, goals and workouts intact.
 
@@ -99,6 +125,7 @@ Run `npm test` to check nutrition calculations, week boundaries, preferences, ba
 
 ## Credits
 
-- Exercise names, muscles and steps: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain, The Unlicense).
+- Exercise list: [TinyTrain](https://github.com/Colon101/TinyTrain), Copyright (c) 2026 Colon101 (MIT License). Muscles, equipment and record types were added for Graphite.
+- How-to steps and cardio: [free-exercise-db](https://github.com/yuhonas/free-exercise-db) (public domain, The Unlicense).
 - Muscle map shapes: [react-native-body-highlighter](https://github.com/HichamELBSI/react-native-body-highlighter) by Hicham El Abbassi (MIT, `src/workout/body-LICENSE.txt`).
 - React, lucide-react and the Inter font. Their licenses travel inside the built page.
