@@ -1,8 +1,8 @@
 // Taps, typing, dragging, timers and the page stack. Markup is in ui.js, state and maths in core.js.
-import { workoutKey, validWorkout, readWorkout, damaged, runId } from './store.js';
+import { workoutKey, validWorkout, readWorkout, damaged, runId, waiting } from './store.js';
 import { native, store } from '../native.js';
 import { host, root, wrap, $, $$, esc, uid, clamp, clone, num, val, plural, keyOf, today, md, clock, LIB, ex, GROUPS, TYPES, cols, label, share, count, levels, rm, best, volume, freshSets, newEx, S, setS, plan, day, fixSel, tag, ring, GOALS, LEVELS, MUS, EQUIP, RT } from './core.js';
-import { historyMore, ic, ib, txt, go1, sHead, home0, setLine, bar, allPlans, planForm, dayForm, pickDay, LIM, KINDS, exList, pickPage, filterSheet, customForm, detail, goalPage, notesPage, noteForm, workout, endPage, bodySheet, superSheet, swapSheet, intSheet, restSheet, weightSheet, ask, setView } from './ui.js';
+import { historyMore, ic, ib, txt, go1, sHead, home0, setLine, bar, allPlans, planForm, dayForm, pickDay, LIM, KINDS, exList, pickPage, filterSheet, customForm, detail, goalPage, notesPage, noteForm, popSheet, workout, endPage, bodySheet, superSheet, swapSheet, intSheet, restSheet, weightSheet, ask, setView } from './ui.js';
 const stack = [], dlg = $('#dlg'), sht = $('#sht'), toastEl = $('#toast'); let sh = null, toastT;
 const top1 = () => stack.at(-1), cur = () => top1()?.F, pageF = fn => stack.findLast(s => s.fn === fn)?.F;
 const hostEl = () => sht.open ? sht : dlg.open ? dlg : wrap;
@@ -24,7 +24,13 @@ function draw(keep) {
   closePop(); const s = top1(); if (!s) { const open = dlg.open; if (open) { wrap.append(toastEl); dlg.close(); } fresh(); render(); if (open && opener) focusTab(opener); return; }
   const b = $('#body'), y = keep ? b.scrollTop : s.y || 0, key = keep && dlg.contains(root.activeElement) && keyFor(root.activeElement.dataset), r = s.fn(s.F);
   dlg.className = r.c || ''; $('#dh').innerHTML = r.head; b.innerHTML = r.h; $('#df').innerHTML = r.foot || ''; if (!dlg.open) dlg.showModal(); b.scrollTop = y; tint(); tickUI();
-  const f = key && $(key, dlg) || (!keep || key) && $('#dt'); if (f) f.focus({ preventScroll: true }); fillHistory();
+  const f = key && $(key, dlg) || (!keep || key) && $('#dt'); if (f) f.focus({ preventScroll: true }); fillHistory(); popNotes();
+}
+// Notes saved with "Pop up next session" show over the running workout when it is on their exercise. A sheet that is open goes first.
+// They stay armed until the popup is closed, so a reload shows them again. The popup is a sheet: the workout and its timers carry on under it.
+function popNotes() {
+  const r = S.run; if (!r || sht.open || top1()?.fn !== workout) return; const x = r.ex[r.i]?.x, l = x ? waiting(S, x) : []; if (!l.length) return;
+  const ids = l.map(n => n.id); sheet(popSheet, { x, l, after: () => { (S.notes[x] || []).forEach(n => { if (ids.includes(n.id)) delete n.pop; }); save(); } }, 'mid'); $('#pnt', sht)?.focus({ preventScroll: true });
 }
 function fillHistory() {
   const m = $('.more-hist', dlg), F = m && cur(); if (!m) return;
@@ -35,7 +41,7 @@ function back(n = 1) { stack.splice(-n, n); draw(); }
 function home() { stack.length = 0; shut(); draw(); toTop(); }
 function sheet(fn, F = {}, c = '') { closePop(); sh = { fn, F }; sht.className = c; drawSheet(); sht.focus(); }
 function drawSheet() { if (sht.contains(toastEl)) wrap.append(toastEl); const y = $('.sc', sht)?.scrollTop || 0, key = sht.contains(root.activeElement) && keyFor(root.activeElement.dataset); sht.innerHTML = sh.fn(sh.F); if (!sht.open) sht.showModal(); const c = $('.sc', sht); if (c) c.scrollTop = y; if (key) $(key, sht)?.focus({ preventScroll: true }); }
-function shut() { if (!sht.open) { sh = null; return; } const s = sh; sh = null; wrap.append(toastEl); sht.close(); fresh(); s?.F.after?.(); }
+function shut() { if (!sht.open) { sh = null; return; } const s = sh; sh = null; wrap.append(toastEl); sht.close(); fresh(); s?.F.after?.(); setTimeout(popNotes); }
 // Another window saved. Take its copy once no page or sheet is open here.
 let stale = false;
 function fresh() { if (!stale || stack.length || sht.open) return; stale = false; setS(readWorkout()); try { written = store.getItem(workoutKey); } catch { /* blocked */ } undoTo = putBack = null; toastEl.hidden = true; fixSel(); render(); }
@@ -115,7 +121,7 @@ const planF = p => ({ id: p?.id, name: p?.name || '', type: p?.type || 'week', g
 const copyDay = d => ({ ...clone(d), id: uid(), ex: d.ex.map(e => ({ ...clone(e), id: uid() })) });
 const editDay = (d, isNew) => go(dayForm, { d: clone(d), p: plan(), isNew, orig: JSON.stringify(d) });
 const picker = (cb, more = {}) => go(pickPage, { kind: 'all', mus: [], eq: [], pt: '', sel: [], lim: LIM, cb, ...more });
-const alike = x => { const e = ex(x); return LIB.filter(o => o.id !== x && o.p[0] === e.p[0] && (o.pt === 'Stretch / Mobility') === (e.pt === 'Stretch / Mobility')).map((o, i) => [o, (o.pt === e.pt ? 0 : 40) + (o.eq === e.eq ? 0 : 2) + (o.rt === e.rt ? 0 : 30) + i / 6]).sort((a, b) => a[1] - b[1]).slice(0, 12).map(o => o[0]); };
+const alike = x => { const e = ex(x); return LIB.filter(o => o.id !== x && !o.old && o.p[0] === e.p[0] && (o.pt === 'Stretch / Mobility') === (e.pt === 'Stretch / Mobility')).map((o, i) => [o, (o.pt === e.pt ? 0 : 40) + (o.eq === e.eq ? 0 : 2) + (o.rt === e.rt ? 0 : 30) + i / 6]).sort((a, b) => a[1] - b[1]).slice(0, 12).map(o => o[0]); };
 const openSwap = (x, cb) => sheet(swapSheet, { x, l: alike(x), cb });
 const openDetail = (x, tab = 'g') => go(detail, { x, tab, range: 91, kind: 'rm' });
 const relist = () => { const F = cur(); $('#xl').innerHTML = exList(F); tint(); const f = $('#df .go'); if (f && !F.one) { f.textContent = `Add ${plural(F.sel.length, 'exercise')}`; f.disabled = !F.sel.length; } };
@@ -175,7 +181,7 @@ const A = {
   dtab(v) { const b = $('#body'), y = b.scrollTop; cur().tab = v; cur().shown = 0; draw(true); b.scrollTop = Math.min(y, $('.tb3').offsetTop - 8); }, range(v) { Object.assign(cur(), { range: +v, pt: undefined }); draw(true); }, kind(v) { Object.assign(cur(), { kind: v, pt: undefined }); draw(true); }, fav() { const x = cur().x, on = S.favs.includes(x); commit(on ? 'Removed from favorites' : 'Added to favorites', () => { S.favs = on ? S.favs.filter(f => f !== x) : [x, ...S.favs]; }); },
   histmenu(v, el) { menu(el, [['Delete these sets', 'delhist', v, '', 'red']]); }, delhist(v) { const x = cur().x; commit('Sets deleted', () => { const l = S.log.find(q => q.id === v); l.ex = l.ex.filter(e => e.x !== x); if (!l.ex.length) S.log = S.log.filter(q => q !== l); }); },
   goal() { const x = cur().x, b = best(x); sheet(F => `<div class="ask"><h1>Your 1 Rep Max goal</h1><p>${b ? `Best in the last 3 months: ${num(b)} kg` : 'Nothing logged in the last 3 months.'}</p><label class="iv"><input inputmode="decimal" data-k="g" value="${esc(F.g)}" aria-label="Goal in kg"><span>kg</span>${ib('calc', 'goalhelp', 'Help me choose')}</label><div>${S.goals[x] ? txt('Remove', 'goaldel', '', 'red') : ''}${txt('Cancel', 'shut', '', 'dim')}${txt('Confirm', 'goalok')}</div></div>`, { x, g: S.goals[x] || '' }, 'mid'); }, goalok() { const { g, x } = sh.F, v = val(g); if (!v) return toast('Type a weight first.'); shut(); commit('Goal set', () => { S.goals[x] = v; }); }, goaldel() { const { x } = sh.F; shut(); commit('Goal removed', () => { delete S.goals[x]; }); }, goalhelp() { const { x } = sh.F; go(goalPage, { x }); }, gsel(v) { const [k, n] = v.split(':'); Object.assign(cur(), { sel: k, n: +n }); draw(true); if (k === 'o') $('[data-k=w]').focus(); }, gapply() { const F = cur(), v = F.sel === 'o' ? Math.round(rm({ w: val(F.w), r: val(F.r) }) * 10) / 10 : F.n; if (!v) return toast('Enter a weight and reps.'); back(); commit('Goal set', () => { S.goals[F.x] = v; }); },
-  notes(v) { go(notesPage, { x: v }); }, addnote() { go(noteForm, { x: cur().x, d: today(), t: '' }); $('[data-k=t]').focus(); }, savenote() { const F = cur(); back(); commit('Note saved', () => { const l = S.notes[F.x] ??= []; l.unshift({ id: uid(), d: F.d || today(), t: F.t.trim() }); l.sort((a, b) => b.d.localeCompare(a.d)); }); }, delnote(v) { const x = cur().x; commit('Note deleted', () => { S.notes[x] = S.notes[x].filter(n => n.id !== v); }); },
+  notes(v) { go(notesPage, { x: v }); }, addnote() { go(noteForm, { x: cur().x, d: today(), t: '', pop: false }); $('[data-k=t]').focus(); }, savenote() { const F = cur(); back(); commit('Note saved', () => { const l = S.notes[F.x] ??= []; l.unshift({ id: uid(), d: F.d || today(), t: F.t.trim(), at: Date.now(), ...(F.pop && { pop: true }) }); l.sort((a, b) => b.d.localeCompare(a.d)); }); }, delnote(v) { const x = cur().x; commit('Note deleted', () => { S.notes[x] = S.notes[x].filter(n => n.id !== v); }); },
 
   // workout
   jump(v) { const r = W(); if (r.i === +v && top1().fn === workout) return; if (S.run) { S.run.work = null; } r.i = +v; if (S.run) save(); if (top1().fn === workout) { cur().key = null; top1().y = 0; draw(); if (S.run) showAct(); } else { back(); if (top1()?.fn !== workout) go(workout); } }, stats(v) { openDetail(v, 'h'); }, swaprun() { const e = now1(); if (e.sets.some(s => s.done)) return toast('This one already has logged sets. Untick them to swap it.'); openSwap(e.x, x => { e.x = x; e.sets = freshSets(x); cur().key = null; if (S.run) save(); draw(true); }); },
@@ -226,7 +232,7 @@ function scrub(c, e) { const b = c.getBoundingClientRect(), x = (e.clientX - b.l
 dlg.addEventListener('cancel', e => { if (!e.cancelable) return; e.preventDefault(); if (popEl) closePop(); else A.back(); }); sht.addEventListener('cancel', e => { if (!e.cancelable) return; e.preventDefault(); if (popEl) closePop(); else shut(); });
 // The browser closes a dialog by itself on a second Escape or Back, without asking. Count that as one step back, and show again what is still in the stack.
 function closed() {
-  if (sh && !sht.open) { const s = sh; sh = null; wrap.append(toastEl); s.F.after?.(); if (stack.length && !dlg.open) draw(true); return; }
+  if (sh && !sht.open) { const s = sh; sh = null; wrap.append(toastEl); s.F.after?.(); if (stack.length && !dlg.open) draw(true); else setTimeout(popNotes); return; }
   if (stack.length && !dlg.open) { const p = popEl; draw(true); if (!p) A.back(); }
 }
 dlg.addEventListener('close', closed); sht.addEventListener('close', closed);

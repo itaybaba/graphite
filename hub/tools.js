@@ -5,6 +5,7 @@ import { randomBytes } from 'node:crypto';
 import { choices, currentMeal, dateKey, initialGoals, makeBackup, meals, nutrients, portionOf, round, shift, totals, validEntry, weekdays } from '../src/log.js';
 import { changedMicroGoals, microGoal, micros, validMicroGoal } from '../src/nutrients.js';
 import { EX } from '../src/workout/exercises.js';
+import { RETIRED } from '../src/workout/retired.js';
 import { EQUIP, GOALS, LEVELS, MUS, runId } from '../src/workout/store.js';
 
 const fail = text => { throw Object.assign(new Error(text), { told: true }); };
@@ -59,7 +60,10 @@ const findSaved = (food, { id, name }) => {
 const checked = (entry, logged) => validEntry(entry, logged) ? entry : fail('These amounts are not valid for a food.');
 
 // ---------- workouts ----------
-const LIB = EX.map(e => ({ id: e[0], name: e[0].replace(' - Medium Grip', ''), eq: e[1], p: e[2], s: e[3], pt: e[4], rt: e[5], how: e[6] }));
+// A retired exercise still resolves by its exact name, but searches only show it to someone who already uses it.
+const OLD = new Set(RETIRED), LIB = EX.map(e => ({ id: e[0], name: e[0].replace(' - Medium Grip', ''), eq: e[1], p: e[2], s: e[3], pt: e[4], rt: e[5], how: e[6], old: OLD.has(e[0]) || undefined }));
+const used = S => new Set([...S.favs, ...S.log.flatMap(l => l.ex.map(e => e.x)), ...S.plans.flatMap(p => p.days.flatMap(d => d.ex.map(e => e.x))), ...(S.run?.ex || []).map(e => e.x)]);
+const hits = (e, w) => e.name.toLowerCase().includes(w) || e.eq.toLowerCase().includes(w) || e.pt === 'Joint Action' && 'joint action'.includes(w);
 const KIT = ['Body weight', ...EQUIP.flatMap(e => e[1])];
 const RTN = { wr: 'weight_and_reps', r: 'reps', rd: 'reps_and_duration', d: 'duration', c: 'cardio' }, RTK = Object.fromEntries(Object.entries(RTN).map(([k, v]) => [v, k]));
 const TYPE = { working: 'N', warmup: 'W', drop: 'D', failure: 'F' }, TYPEN = { N: 'working', W: 'warmup', D: 'drop', F: 'failure' };
@@ -67,7 +71,7 @@ const all = S => [...S.custom, ...LIB];
 function exOf(S, ref) {
   const q = String(ref ?? '').trim(), low = q.toLowerCase(), l = all(S); if (!q) fail('Name the exercise.');
   const exact = l.find(e => e.id === q) || l.find(e => e.id.toLowerCase() === low || e.name.toLowerCase() === low); if (exact) return exact;
-  const words = low.split(/[\s-]+/).filter(Boolean), near = l.filter(e => words.every(w => e.name.toLowerCase().includes(w)));
+  const words = low.split(/[\s-]+/).filter(Boolean), near = l.filter(e => !e.old && words.every(w => e.name.toLowerCase().includes(w)));
   if (near.length === 1) return near[0];
   if (!near.length) fail(`Graphite has no exercise called "${q}". Use search_exercises to find the right name, or create_custom_exercise.`);
   fail(`"${q}" matches ${near.length} exercises: ${near.slice(0, 10).map(e => e.name).join('; ')}${near.length > 10 ? '; and more' : ''}. Use one exact name.`);
@@ -175,7 +179,7 @@ export const tools = [
     ({ food, work }) => {
       const f = food(), S = work(), p = f.preferences;
       return clean({ goals: macroView(f.goals),
-        settings: { ring_shows: p.ring, week_starts_on: p.weekStart, default_meal: p.meal, micronutrient_units: p.units, show_recent_foods: p.showRecent, start_page: p.startPage, reduce_motion: p.reduceMotion },
+        settings: { ring_shows: p.ring, week_starts_on: p.weekStart, default_meal: p.meal, micronutrient_units: p.units, show_recent_foods: p.showRecent, start_page: p.startPage, reduce_motion: p.reduceMotion, use_sliders: p.sliders, slider_calorie_step: p.calorieStep, slider_gram_step: p.gramStep },
         workout_settings: { autoplay_seconds: S.auto, save_workout_changes_to_plan: S.keep, current_plan_id: S.cur || undefined },
         micronutrient_targets: micros.map(n => ({ name: n.key, unit: n.unit, target: microGoal(f.microGoals, n), changed: microGoal(f.microGoals, n) !== n.dv || undefined })) });
     }),
@@ -193,28 +197,29 @@ export const tools = [
   tool('update_settings', 'write', 'Change app settings', 'Change settings of the app. Only what you give changes.',
     { ring_shows: z.enum(choices.ring).optional().describe('What the calorie ring counts.'), week_starts_on: z.enum(choices.weekStart).optional(), default_meal: z.enum(choices.meal).optional().describe('The meal new foods go to. Automatic picks by time of day.'),
       micronutrient_units: z.enum(choices.units).optional(), show_recent_foods: z.boolean().optional(), start_page: z.enum(choices.startPage).optional().describe('The tab the app opens on.'), reduce_motion: z.boolean().optional(),
+      use_sliders: z.boolean().optional().describe('Calories, protein, carbs and fat are set with sliders instead of typed.'), slider_calorie_step: z.union(choices.calorieStep.map(n => z.literal(n))).optional().describe('kcal per slider step.'), slider_gram_step: z.union(choices.gramStep.map(n => z.literal(n))).optional().describe('Grams per slider step.'),
       autoplay_seconds: z.number().int().min(5).max(3600).optional().describe('Seconds given to each set when a workout runs on autoplay.'), save_workout_changes_to_plan: z.boolean().optional().describe('After a workout, put the weights and reps that were done into the plan.') },
     ({ food, setFood, setWork }, a) => {
       const f = food(), p = { ...f.preferences };
-      for (const [k, v] of [['ring', a.ring_shows], ['weekStart', a.week_starts_on], ['meal', a.default_meal], ['units', a.micronutrient_units], ['showRecent', a.show_recent_foods], ['startPage', a.start_page], ['reduceMotion', a.reduce_motion]]) if (v !== undefined) p[k] = v;
+      for (const [k, v] of [['ring', a.ring_shows], ['weekStart', a.week_starts_on], ['meal', a.default_meal], ['units', a.micronutrient_units], ['showRecent', a.show_recent_foods], ['startPage', a.start_page], ['reduceMotion', a.reduce_motion], ['sliders', a.use_sliders], ['calorieStep', a.slider_calorie_step], ['gramStep', a.slider_gram_step]]) if (v !== undefined) p[k] = v;
       setFood({ ...f, preferences: p });
       if (a.autoplay_seconds !== undefined || a.save_workout_changes_to_plan !== undefined) setWork(S => { if (a.autoplay_seconds !== undefined) S.auto = a.autoplay_seconds; if (a.save_workout_changes_to_plan !== undefined) S.keep = a.save_workout_changes_to_plan; });
       return { changed: Object.keys(a) };
     }),
   // ----- exercises -----
-  tool('search_exercises', 'read', 'Search exercises', 'Find exercises in the library of 870 and among the custom ones. Gives the exact names that plans and workouts use.',
+  tool('search_exercises', 'read', 'Search exercises', `Find exercises in the library of ${LIB.filter(e => !e.old).length} and among the custom ones. Searching "joint" lists the basic joint actions (elbow flexion, hip abduction and so on), for a movement that has no exercise of its own. Gives the exact names that plans and workouts use.`,
     { search: z.string().optional().describe('Words from the name, e.g. "incline dumbbell press".'), muscle: z.string().optional().describe(`A main muscle: ${Object.values(MUS).join(', ')}.`), equipment: z.enum(KIT).optional(),
       kind: z.enum(['all', 'custom', 'favorites']).optional(), limit: z.number().int().min(1).max(100).optional().describe('Default 20.') },
     ({ work }, a) => {
-      const S = work(), words = (a.search || '').toLowerCase().split(/[\s-]+/).filter(Boolean), m = a.muscle && muscle(a.muscle);
-      const l = (a.kind === 'custom' ? S.custom : a.kind === 'favorites' ? all(S).filter(e => S.favs.includes(e.id)) : all(S)).filter(e => words.every(w => e.name.toLowerCase().includes(w) || e.eq.toLowerCase().includes(w)) && (!m || e.p.includes(m)) && (!a.equipment || e.eq === a.equipment));
+      const S = work(), words = (a.search || '').toLowerCase().split(/[\s-]+/).filter(Boolean), m = a.muscle && muscle(a.muscle), u = used(S);
+      const l = (a.kind === 'custom' ? S.custom : a.kind === 'favorites' ? all(S).filter(e => S.favs.includes(e.id)) : all(S)).filter(e => (!e.old || u.has(e.id)) && words.every(w => hits(e, w)) && (!m || e.p.includes(m)) && (!a.equipment || e.eq === a.equipment));
       return { found: l.length, exercises: l.slice(0, a.limit || 20).map(exView) };
     }),
   tool('get_exercise', 'read', 'Get an exercise', 'One exercise: how to do it, its notes, the 1 rep max goal, the best lift of the last 3 months and the last times it was done.', { exercise: z.string().describe('Exercise name or id.') },
     ({ work }, a) => {
       const S = work(), e = exOf(S, a.exercise), h = histOf(S, e.id), recent = h.filter(x => x.date >= shift(dateKey(), -90));
       return clean({ ...exView(e), favorite: S.favs.includes(e.id), one_rep_max_goal_kg: S.goals[e.id], best_one_rep_max_kg_last_3_months: round(Math.max(0, ...recent.flatMap(x => x.sets.filter(s => s.t !== 'W').map(rm)))) || undefined,
-        notes: (S.notes[e.id] || []).map(n => ({ id: n.id, date: n.d, text: n.t })), times_done: h.length, last_times: h.slice(0, 5).map(x => ({ workout_id: x.workout_id, date: x.date, sets: x.sets.map(setView) })), video: e.url || undefined, steps: e.how });
+        notes: (S.notes[e.id] || []).map(n => ({ id: n.id, date: n.d, text: n.t, ...(n.pop && { pops_up_next_session: true }) })), times_done: h.length, last_times: h.slice(0, 5).map(x => ({ workout_id: x.workout_id, date: x.date, sets: x.sets.map(setView) })), video: e.url || undefined, steps: e.how });
     }),
   tool('create_custom_exercise', 'write', 'Create a custom exercise', 'Add an exercise of your own to the library.',
     { name: z.string().min(1).max(100), main_muscle: z.string().describe(`One of: ${Object.values(MUS).join(', ')}.`), other_muscles: z.array(z.string()).max(2).optional(), equipment: z.enum(KIT),
@@ -235,8 +240,8 @@ export const tools = [
       const S0 = work(), c = customOf(S0, a.id); if (S0.plans.some(p => p.days.some(d => d.ex.some(e => e.x === c.id))) || S0.run?.ex.some(e => e.x === c.id)) fail('A day in the plans uses this exercise. Take it out of the day first.');
       setWork(S => { S.custom = S.custom.filter(x => x.id !== c.id); S.favs = S.favs.filter(x => x !== c.id); }); return { deleted: c.name };
     }),
-  tool('add_exercise_note', 'write', 'Add a note to an exercise', 'Write a note on an exercise, such as a seat setting or a cue.', { exercise: z.string().describe('Exercise name or id.'), text: z.string().min(1).max(300), date: zDate },
-    ({ setWork, work }, a) => { const e = exOf(work(), a.exercise), n = { id: wid(), d: day(a.date), t: a.text.trim() }; setWork(S => { const l = S.notes[e.id] ??= []; l.unshift(n); l.sort((x, y) => y.d.localeCompare(x.d)); }); return { exercise: e.name, note: { id: n.id, date: n.d, text: n.t } }; }),
+  tool('add_exercise_note', 'write', 'Add a note to an exercise', 'Write a note on an exercise, such as a seat setting or a cue.', { exercise: z.string().describe('Exercise name or id.'), text: z.string().min(1).max(300), date: zDate, pop_up_next_session: z.boolean().optional().describe('Show the note by itself, once, when the next workout started after now reaches this exercise. Default false.') },
+    ({ setWork, work }, a) => { const e = exOf(work(), a.exercise), t = a.text.trim(); if (!t) fail('Write some text for the note.'); const n = { id: wid(), d: day(a.date), t, at: Date.now(), ...(a.pop_up_next_session && { pop: true }) }; setWork(S => { const l = S.notes[e.id] ??= []; l.unshift(n); l.sort((x, y) => y.d.localeCompare(x.d)); }); return { exercise: e.name, note: { id: n.id, date: n.d, text: n.t, ...(n.pop && { pops_up_next_session: true }) } }; }),
   tool('delete_exercise_note', 'delete', 'Delete an exercise note', 'Remove one note from an exercise.', { exercise: z.string().describe('Exercise name or id.'), note_id: z.string().describe('The note id, from get_exercise.') },
     ({ setWork, work }, a) => { const S0 = work(), e = exOf(S0, a.exercise); if (!(S0.notes[e.id] || []).some(n => n.id === a.note_id)) fail('This exercise has no note with that id. Use get_exercise to find it.'); setWork(S => { S.notes[e.id] = S.notes[e.id].filter(n => n.id !== a.note_id); if (!S.notes[e.id].length) delete S.notes[e.id]; }); return { deleted: a.note_id }; }),
   tool('set_exercise_goal', 'write', 'Set a 1 rep max goal', 'Set or clear the 1 rep max goal of an exercise.', { exercise: z.string().describe('Exercise name or id.'), one_rep_max_kg: z.number().positive().max(99999).nullable().describe('null clears the goal.') },

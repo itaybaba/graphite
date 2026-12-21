@@ -66,7 +66,7 @@ export const useFood = () => useSyncExternalStore(watch,()=>food);
 readFood();
 
 // ---------- workouts ----------
-// The workout engine is a big piece of code with a library of 870 exercises. It starts after the first screen is up,
+// The workout engine is a big piece of code with a big exercise library. It starts after the first screen is up,
 // or at once when something needs it.
 let engine = null, loading = null, ran = false, timer = 0, waiting = false;
 const engineWatchers = new Set();

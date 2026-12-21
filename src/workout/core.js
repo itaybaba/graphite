@@ -1,6 +1,7 @@
 // Saved data, dates and the training maths. Markup is in ui.js, taps and typing in app.js.
 import css from './workout.css';
 import { EX } from './exercises.js';
+import { RETIRED } from './retired.js';
 import { readWorkout, GOALS, LEVELS, MUS, EQUIP, PATTERNS, RT } from './store.js';
 export { GOALS, LEVELS, MUS, EQUIP, PATTERNS, RT };
 
@@ -27,10 +28,15 @@ export const clock = (s, h) => { s = Math.max(0, Math.round(s)); const p = x => 
 export const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 // ---------- exercises and muscles ----------
-// The steps of all 870 exercises are two thirds of the app's size. The build keeps them outside the code, as text that is read
+// The steps of all the library's exercises are two thirds of the app's size. The build keeps them outside the code, as text that is read
 // the first time a guide is opened.
 let steps = null; const stepsOf = i => (steps ??= JSON.parse(document.getElementById('graphite-steps')?.textContent || '[]'))[i] || [];
-export const LIB = EX.map((e, i) => ({ id: e[0], name: e[0].replace(' - Medium Grip', ''), eq: e[1], p: e[2], s: e[3], pt: e[4], rt: e[5], get how() { return e[6] || stepsOf(i); } })), BYID = new Map(LIB.map(e => [e.id, e]));
+// A retired exercise (old) keeps its entry, so whatever names it still shows it in full. The picker only lists it to someone who uses it.
+const OLD = new Set(RETIRED);
+export const LIB = EX.map((e, i) => ({ id: e[0], name: e[0].replace(' - Medium Grip', ''), eq: e[1], p: e[2], s: e[3], pt: e[4], rt: e[5], old: OLD.has(e[0]) || undefined, get how() { return e[6] || stepsOf(i); } })), BYID = new Map(LIB.map(e => [e.id, e]));
+export const inUse = () => new Set([...S.favs, ...S.log.flatMap(l => l.ex.map(e => e.x)), ...S.plans.flatMap(p => p.days.flatMap(d => d.ex.map(e => e.x))), ...(S.run?.ex || []).map(e => e.x)]);
+// A search word matches the name or the equipment. "Joint" or "action" also finds the joint actions.
+export const hits = (e, w) => e.name.toLowerCase().includes(w) || e.eq.toLowerCase().includes(w) || e.pt === 'Joint Action' && 'joint action'.includes(w);
 export const ex = id => BYID.get(id) || S.custom.find(c => c.id === id) || { id, name: 'Deleted exercise', eq: 'Other', p: [], s: [], pt: 'Isolation', rt: 'wr', how: [], gone: true };
 export const GROUPS = [['Back', ['lats', 'midback', 'traps', 'lowerback', 'neck']], ['Chest', ['chest']], ['Shoulders', ['shoulders']], ['Triceps', ['triceps']], ['Biceps', ['biceps']], ['Abs', ['abs', 'obliques']], ['Forearms', ['forearms']], ['Glutes', ['glutes', 'abductors']], ['Upper Leg', ['quads', 'hamstrings', 'adductors']], ['Lower Leg', ['calves', 'shins']]];
 export const groupOf = m => GROUPS.find(g => g[1].includes(m))?.[0] || '';

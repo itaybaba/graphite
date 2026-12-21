@@ -12,12 +12,18 @@ export const choices = {
   weekStart: weekdays,
   meal: ['Automatic',...meals],
   units: ['Amount','US %DV'],
-  startPage: ['Home','Food','Workout','Saved']
+  startPage: ['Home','Food','Workout','Saved'],
+  // Slider steps, in kcal and in grams.
+  calorieStep: [5,10,25,50],
+  gramStep: [1,5,10]
 };
 export const defaultPreferences = {
   ring:'Remaining', weekStart:'Monday', meal:'Automatic', units:'Amount',
-  showRecent:true, startPage:'Food', reduceMotion:false
+  showRecent:true, startPage:'Food', reduceMotion:false,
+  sliders:false, calorieStep:10, gramStep:1
 };
+// Settings added after the first backups were made. A backup without them has the defaults.
+const later = new Set(['sliders','calorieStep','gramStep']);
 // Weekly was a start page until the Workout tab took its place.
 const renamed = prefs=>prefs?.startPage==='Weekly'?{...prefs,startPage:'Workout'}:prefs;
 export function preferencesFor(saved) {
@@ -129,7 +135,8 @@ export function readBackup(text) {
   if (!validTargets || !unique(log) || !unique(saved) || !saved.every(item=>validEntry(item))
     || !log.every(item=>validEntry(item,true))
     || !Object.keys(initialGoals).every(k=>Number.isInteger(goals[k]) && goals[k]<=99999)
-    || !Object.keys(defaultPreferences).every(k=>renamed(preferences)?.[k]===data.preferences[k])) {
+    || !Object.keys(defaultPreferences).every(k=>renamed(preferences)?.[k]===data.preferences[k]
+      || (later.has(k) && renamed(preferences)?.[k]===undefined))) {
     throw Error('Invalid backup');
   }
   // Backups made before the Workout tab have no workouts.

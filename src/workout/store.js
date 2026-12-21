@@ -4,7 +4,7 @@ export const workoutKey = 'graphite.workout.v1';
 export const GOALS = ['Maintaining', 'Bulking', 'Cutting', 'Build Strength'], LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 export const MUS = { chest: 'Chest', abs: 'Abs', obliques: 'Obliques', lats: 'Lats', midback: 'Middle Back', traps: 'Traps', lowerback: 'Lower Back', neck: 'Neck', shoulders: 'Shoulders', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', glutes: 'Glutes', abductors: 'Outer Hips', quads: 'Quads', hamstrings: 'Hamstrings', adductors: 'Inner Thighs', calves: 'Calves', shins: 'Shins' };
 export const EQUIP = [['Free weights', ['Barbell', 'Dumbbell', 'Kettlebell', 'EZ bar']], ['Machines', ['Machine', 'Cable']], ['Small kit', ['Bands', 'Medicine ball', 'Exercise ball', 'Foam roller', 'Other']]];
-export const PATTERNS = ['Squat / Lunge Pattern', 'Hinge Pattern', 'Horizontal Push', 'Vertical Push', 'Horizontal Pull', 'Vertical Pull', 'Rotate / Twist', 'Anti-Rotate', 'Locomotion', 'Jump / Land', 'Olympic Lift', 'Isolation', 'Stretch / Mobility'];
+export const PATTERNS = ['Squat / Lunge Pattern', 'Hinge Pattern', 'Horizontal Push', 'Vertical Push', 'Horizontal Pull', 'Vertical Pull', 'Rotate / Twist', 'Anti-Rotate', 'Locomotion', 'Jump / Land', 'Olympic Lift', 'Isolation', 'Joint Action', 'Stretch / Mobility'];
 export const RT = [['wr', 'Weight and Reps'], ['r', 'Reps'], ['rd', 'Reps and Duration'], ['d', 'Duration'], ['c', 'Duration-based Cardio', 'with distance and kcal']];
 // A saved workout takes its id from when it started, so ending the same one twice can never log it twice.
 export const runId = start => 'w' + start;
@@ -32,11 +32,14 @@ function running(r) {
   if (r == null) return null; need(isObj(r)); const ex = list(r.ex, exercise); if (!ex.length) return null; const rest = until(r.rest);
   return opt({ day: link(r.day), plan: link(r.plan), name: str(r.name, 80), start: num(r.start, 1e14) ?? Date.now(), i: Math.min(whole(r.i, 999), ex.length - 1), ex, auto: r.auto === true, work: until(r.work), rest: rest && opt({ ...rest, from: link(r.rest.from), j: whole(r.rest.j, 999), ch: r.rest.ch === true || undefined }), norest: r.norest === true || undefined });
 }
+// at: when the note was written. pop: it pops up once, in the first workout started after that. Older notes have neither.
+const note = n => { need(isObj(n)); const at = num(n.at, 1e14) || undefined; return opt({ id: id(n.id), d: date(n.d), t: str(n.t, 300), at, pop: n.pop === true && at ? true : undefined }); };
+export const waiting = (S, x, r = S.run) => r ? (S.notes[x] || []).filter(n => n.pop && n.at < r.start) : [];
 export function validWorkout(x) {
   need(isObj(x) && x.v === 1); const b = blankWorkout(), w = { ...b, ...x }, weights = l => list(l, v => num(v)).filter(v => v > 0);
   return {
     v: 1, plans: list(w.plans, plan), cur: link(w.cur), sel: link(w.sel), log: list(w.log, logged),
-    notes: map(w.notes, l => list(l, n => { need(isObj(n)); return { id: id(n.id), d: date(n.d), t: str(n.t, 300) }; })), goals: opt(map(w.goals, g => num(g) || undefined)), favs: list(w.favs, f => str(f, 120)), custom: list(w.custom, own),
+    notes: map(w.notes, l => list(l, note)), goals: opt(map(w.goals, g => num(g) || undefined)), favs: list(w.favs, f => str(f, 120)), custom: list(w.custom, own),
     weights: Object.fromEntries(Object.entries(map(w.weights, g => { need(isObj(g)); return { all: weights(g.all), on: weights(g.on) }; })).filter(([k, g]) => kit.includes(k) && g.on.length)),
     run: running(w.run), auto: Math.min(3600, Math.max(5, whole(w.auto, 3600) || b.auto)), keep: w.keep !== false
   };

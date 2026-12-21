@@ -2,15 +2,14 @@ import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {createRoot} from 'react-dom/client';
 import {createPortal} from 'react-dom';
 import {Bookmark, Dumbbell, House, Plus, Check} from 'lucide-react';
-import {dateKey, shift, currentMeal, totals, nutrients, portionOf, undoChange} from './log.js';
+import {dateKey, currentMeal, totals, nutrients, portionOf, undoChange} from './log.js';
 import {applyUpdate, currentFood, emptyHere, loadWorkout, setFood, startLater, useBackup, useFood, useUpdate, workoutEngine, workoutRunning} from './vault.js';
-import {useDaySwipe} from './useDaySwipe.js';
 import {native} from './native.js';
 import {Food, Home, Saved, Header} from './pages.jsx';
 import {Workout} from './workout/Workout.jsx';
 import {Utensils} from './art.jsx';
 import {MicroEditor} from './micros.jsx';
-import {Editor, Sheet, Calendar, Goals} from './sheets.jsx';
+import {Editor, Sheet, Calendar} from './sheets.jsx';
 import {SettingsPage, useSettingsNavigation} from './settings.jsx';
 
 const tabs = {Home:House, Food:Utensils, 'Quick Add':Plus, Workout:Dumbbell, Saved:Bookmark};
@@ -68,8 +67,6 @@ function App() {
   const [toast,setToast] = useState(null);
   const [today,setToday] = useState(dateKey);
   const content = useRef(null);
-  const daySwipe = useDaySwipe(content,tab==='Food' && !settings.screen && !sheet,
-    direction=>select(shift(date,direction)));
   const Page = pages[tab];
   const items = data.log.filter(item=>item.date===date);
   const sums = totals(items);
@@ -101,6 +98,21 @@ function App() {
     document.addEventListener('visibilitychange',onWake);
     return ()=>{clearInterval(clock);window.removeEventListener('focus',onWake);document.removeEventListener('visibilitychange',onWake);};
   },[sheet,date,today]);
+  // Back in the app after five minutes or more away, Food shows today again. Not while a sheet or Settings is open,
+  // since the person may be in the middle of logging for another day.
+  const busy = useRef(false);
+  busy.current = !!sheet || !!settings.screen;
+  useEffect(()=>{
+    let hiddenAt = document.visibilityState==='hidden' ? Date.now() : null;
+    function seen() {
+      if (document.visibilityState==='hidden') { hiddenAt ??= Date.now(); return; }
+      const away = hiddenAt;
+      hiddenAt = null;
+      if (away!==null && Date.now()-away>=5*60*1000 && !busy.current) { setToast(null); setDate(dateKey()); }
+    }
+    document.addEventListener('visibilitychange',seen);
+    return ()=>document.removeEventListener('visibilitychange',seen);
+  },[]);
   // A newer version from the Graphite server. It is loaded right away when the app has only just opened, and otherwise
   // while the app is out of sight, but never under an open sheet, the settings or a running workout.
   const update = useUpdate();
@@ -181,7 +193,7 @@ function App() {
   const warning = backup.mode==='opening' && emptyHere() ? <div role="status" className="warning quiet">Getting your saved data…</div> : data.temporary ? <div role="alert" className="warning">{native?'The phone could not save. Changes may be lost when the app closes. Free up some space on your phone.':'Storage unavailable. Changes will only last until you reload. Allow site storage to keep your log.'}</div>
     : update && <div role="status" className="warning quiet update"><span>A new version of Graphite is ready.</span><button onClick={()=>applyUpdate(true)}>Update</button></div>;
   return <>
-    <main ref={content} className={tab==='Food'?'app food-log':'app'} hidden={!!settings.screen} {...daySwipe}>
+    <main ref={content} className="app" hidden={!!settings.screen}>
       <Header tab={tab} date={date} log={data.log} select={select} open={open}
         settings={()=>{setToast(null);loadWorkout();settings.visit('settings');}}/>
       {warning}
@@ -194,10 +206,10 @@ function App() {
     {!inline && feedback}
     {sheet && !settings.screen && <Sheet kind={sheet.kind} date={date} close={close} units={preferences.units}>
       {sheet.kind==='date'?<Calendar date={date} log={data.log} weekStart={preferences.weekStart} choose={d=>go(tab,d)}/>:
-       sheet.kind==='goals'?<Goals goals={data.goals} save={goals=>commit({...currentFood(),goals},'Goals updated')}/>:
        sheet.kind==='micros'?<MicroEditor standalone values={sheet.item.perServing?{...sheet.item.perServing,name:sheet.item.name}:sheet.item}
           focus={sheet.focus} units={preferences.units} quantity={sheet.item.servings||1} perServing={!!sheet.item.perServing} onCancel={close} onDone={saveMicros}/>:
-       <Editor {...sheet} log={data.log} saved={data.saved} showRecent={preferences.showRecent} submit={submit} remove={remove}/>}
+       <Editor {...sheet} log={data.log} saved={data.saved} showRecent={preferences.showRecent}
+         sliders={preferences.sliders?{kcal:preferences.calorieStep,g:preferences.gramStep}:null} submit={submit} remove={remove}/>}
     </Sheet>}
   </>;
 }

@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
   CalendarDays, Check, ChevronLeft, ChevronRight, CircleDashed, Download,
-  FlaskConical, History, House, Leaf, Wind, RotateCcw, ShieldCheck, Target, Upload, Utensils
+  Flame, FlaskConical, History, House, Leaf, SlidersHorizontal, Wind, RotateCcw, ShieldCheck, Target, Upload, Utensils, Weight
 } from 'lucide-react';
 import {choices, dateKey, defaultPreferences, makeBackup, number, readBackup} from './log.js';
 import {Goals, Sheet} from './sheets.jsx';
@@ -9,9 +9,10 @@ import {MicroTargets} from './micros.jsx';
 import {loadWorkout, restart} from './vault.js';
 import {link, native, readLink, saveFile, setLink} from './native.js';
 
-const groups = [
+// The slider steps are shown only while sliders are on.
+const groupsFor = sliders=>[
   ['Tracking', ['goals','microGoals','ring','weekStart']],
-  ['Quick Add', ['meal','units','showRecent']],
+  ['Quick Add', ['meal','units','showRecent','sliders',...(sliders?['calorieStep','gramStep']:[])]],
   ['App', ['startPage','reduceMotion','privacy']]
 ];
 const settings = {
@@ -26,6 +27,11 @@ const settings = {
   units: {label:'Micronutrients', icon:Leaf, color:'#70dca1',
     hint:'Choose the starting units for vitamins and minerals. You can switch units while entering a food.'},
   showRecent: {label:'Show recent foods', icon:History, color:'#81c4ff'},
+  sliders: {label:'Use sliders', icon:SlidersHorizontal, color:'#d4d5dd'},
+  calorieStep: {label:'Calorie slider step', icon:Flame, color:'#d4d5dd',
+    hint:'How much the calorie slider moves with each step. Tap the number above a slider to enter an exact amount.'},
+  gramStep: {label:'Gram slider step', icon:Weight, color:'#d4d5dd',
+    hint:'How much the protein, carbs and fat sliders move with each step. Tap the number above a slider to enter an exact amount.'},
   startPage: {label:'Start page', icon:House, color:'#8fbdff',
     hint:'Choose which page opens when you launch Graphite.'},
   reduceMotion: {label:'Reduce motion', icon:Wind, color:'#b6a5ff'},
@@ -59,7 +65,7 @@ export function useSettingsNavigation() {
   return {screen,visit,back};
 }
 
-const display = value=>value==='Saved'?'Saved foods':value;
+const display = (value,name)=>name==='calorieStep'?value+' kcal':name==='gramStep'?value+' g':value==='Saved'?'Saved foods':value;
 function SettingRow({name,value,activate}) {
   const {label,icon:Icon,color} = settings[name];
   const toggle = typeof value==='boolean';
@@ -70,7 +76,7 @@ function SettingRow({name,value,activate}) {
     <span className="setting-name">{label}</span>
     {toggle ? <span className="setting-switch" aria-hidden="true"/> :
       <span className="setting-end" id={'current-'+name}>
-        {value && <span>{display(value)}</span>}<ChevronRight size={17} aria-hidden="true"/>
+        {value && <span>{display(value,name)}</span>}<ChevronRight size={17} aria-hidden="true"/>
       </span>}
   </button>;
 }
@@ -81,7 +87,7 @@ function Choices({name,value,choose}) {
     <div className="option-list">
       {choices[name].map(option=>
         <button key={option} aria-pressed={option===value} onClick={()=>choose(option)}>
-          {display(option)}{value===option && <Check size={20} strokeWidth={2.5} aria-hidden="true"/>}
+          {display(option,name)}{value===option && <Check size={20} strokeWidth={2.5} aria-hidden="true"/>}
         </button>)}
     </div>
   </div>;
@@ -107,7 +113,7 @@ export function SettingsPage({screen,visit,back,data,backup,save,restore,warning
     </header>
     <div className="settings-scroll">
       {warning}
-      {groups.map(([title,names])=><section className="setting-group" key={title} aria-label={title}>
+      {groupsFor(preferences.sliders).map(([title,names])=><section className="setting-group" key={title} aria-label={title}>
         <h2>{title}</h2>
         <div className="surface">
           {names.map(name=><SettingRow key={name} name={name} value={values[name]}

@@ -3,7 +3,7 @@
 A calorie, nutrition and workout tracker for your phone. It works offline, keeps your data on your own device, and has no accounts, ads or analytics.
 
 - **Food**: log calories, protein, carbs and fat by meal, plus 13 vitamins and 14 minerals, each with a daily target.
-- **Workout**: build plans, log sets, and look back at your history. 870 exercises are included.
+- **Workout**: build plans, log sets, and look back at your history. 545 gym exercises are included, plus 34 basic joint actions such as Elbow Flexion (search "joint") for a movement that has no entry of its own.
 - **Android app**: the same app as an APK.
 - **Your own server**: an optional program for your computer that keeps a second copy and lets an assistant such as Claude read and change your data over MCP.
 
@@ -21,9 +21,9 @@ This makes `dist/index.html`, the whole app in one file. Open it in a modern bro
 ## Use
 
 - Food starts empty on first launch. Tap a meal’s plus or the center plus button to log calories. A name is optional. A blank name displays as “Quick add”.
-- The ring fills as you log calories. Its center shows how many calories you have left or how far over your goal you are. Tap the calorie total at the top right to edit your targets. The three bars track protein, carbs and fat in grams. A dash means no amounts were entered for that macro.
+- The ring fills as you log calories. Its center shows how many calories you have left or how far over your goal you are. Edit your targets in Settings > Tracking. The three bars track protein, carbs and fat in grams. A dash means no amounts were entered for that macro.
 - Tap a logged item to edit or remove it. Tap the meal name to expand or collapse a list of multiple foods. Undo reverses a recent change.
-- Food opens with today in the middle. Each arrow or side date moves one day. Swipe left to go forward or right to go back. Tap the center date to open the calendar. The orange **Return to today** button appears when viewing a different day. A small orange dot marks a day with entries.
+- Food opens with today in the middle. Each arrow or side date moves one day. Tap the center date to open the calendar. The orange **Return to today** button appears when viewing a different day. A small orange dot marks a day with entries. Coming back to the app after five minutes or more shows today again, unless a sheet or Settings is open.
 - Turn on “Save to my foods” to reuse an entry or create it from Saved. Editing a saved food leaves previous log entries unchanged.
 - Quick Add shows Saved foods and Recent when available. Tap a name to adjust servings or the plus to add the listed portion immediately. Recent contains up to 20 distinct named foods you have logged.
 - On the serving screen, tap the number to enter a custom amount. The plus and minus buttons adjust by half a serving. The macro preview and total calories reflect the selected amount. Editing “Nutrition per serving” here affects this log entry only.
@@ -31,14 +31,14 @@ This makes `dist/index.html`, the whole app in one file. Open it in a modern bro
 
 ## Workout
 
-The Workout tab starts empty. Tap **Create a plan** to add training days and exercises, then start a workout to log your sets. A running workout and its timers keep going while you use the other tabs. Workouts are saved on their own, apart from the food log.
+The Workout tab starts empty. Tap **Create a plan** to add training days and exercises, then start a workout to log your sets. A running workout and its timers keep going while you use the other tabs. Workouts are saved on their own, apart from the food log. When you add a note to an exercise you can tick **Pop up next session**: the note then shows by itself, once, the next time a workout reaches that exercise.
 
 ## Settings
 
 Tap the gear on any tab. Back returns to the tab and date you were viewing. Choices are saved with the rest of your data.
 
 - **Tracking** lets you edit calorie and macro goals, set a daily target for each vitamin and mineral, show remaining or eaten calories in the ring, and choose which day starts each week.
-- **Quick Add** sets the default meal, the initial micronutrient entry units and whether to show recent foods. Automatic chooses the meal by time of day. Tapping a specific meal’s plus always selects that meal.
+- **Quick Add** sets the default meal, the initial micronutrient entry units and whether to show recent foods. **Use sliders** turns calories (up to 2,000 kcal), protein (up to 200 g), carbs (up to 300 g) and fat (up to 150 g) into four number wheels side by side: drag or flick a number up or down and it settles on a value. The step is 5, 10, 25 or 50 kcal and 1, 5 or 10 g. Each wheel starts on a dash, which means not entered and is different from 0. Tap the number in the middle to type an exact amount, including one beyond the wheel or between its steps. Automatic chooses the meal by time of day. Tapping a specific meal’s plus always selects that meal.
 - **App** lets you choose the start page and reduce motion. The app also honors the device’s reduced motion preference.
 - **Data & privacy** lets you download a JSON backup of this browser’s log, saved foods, goals, micronutrient targets, preferences and workouts. Keep the file private. Review the counts before you confirm a restore, which replaces the current data. A backup made before the Workout tab existed has no workouts, so restoring it leaves yours alone. Reset preferences keeps the log, saved foods, goals and workouts intact.
 
@@ -87,7 +87,7 @@ Every build carries an id (`<meta name="graphite-build">`, a hash of the page). 
 ## Speed
 
 - The first screen is drawn once, in the right font: the font starts loading before the script runs.
-- The Workout engine and its 870 exercises load after the first frame, unless Workout is the start page. The exercise steps travel as plain text in the page and are read only when one is opened.
+- The Workout engine and its exercise library load after the first frame, unless Workout is the start page. The exercise steps travel as plain text in the page and are read only when one is opened.
 - A tap saves the data and nothing else. The sync notes are written a moment later, when the app is idle and when it is put away. `src/sync.js` marks the notes as behind first, so a crash in between is caught at the next start.
 - Only records that changed are compared again. History draws its first rows at once and the rest right after.
 

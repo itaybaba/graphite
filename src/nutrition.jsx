@@ -1,4 +1,3 @@
-import {ChevronRight} from 'lucide-react';
 import {macros, number, round} from './log.js';
 import {MicroSummary} from './micros.jsx';
 
@@ -45,14 +44,7 @@ function MacroRows({sums,goals,items}) {
 }
 
 export function Nutrition({items,sums,goals,microGoals,open,ring}) {
-  const goal = number(goals.Calories);
   return <section aria-label="Daily nutrition" className="surface nutrition">
-    <div className="calorie-heading">
-      <h2>Calories</h2>
-      <button type="button" className="target" aria-label={'Edit daily goals, '+goal+' kcal'} onClick={()=>open('goals')}>
-        <span className="reading"><strong>{number(sums.Calories)}</strong> / {goal} kcal</span><ChevronRight size={16}/>
-      </button>
-    </div>
     <div className="daily-stats">
       <CalorieRing value={sums.Calories} goal={goals.Calories} ring={ring}/>
       <MacroRows sums={sums} goals={goals} items={items}/>

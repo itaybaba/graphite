@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {currentMeal, defaultPreferences, initialGoals, makeBackup, meals,
-  portionOf, readBackup, readData, weekDates, weekOf, weekdays} from '../src/log.js';
+  portionOf, preferencesFor, readBackup, readData, weekDates, weekOf, weekdays} from '../src/log.js';
 import {microGoal, micros} from '../src/nutrients.js';
 import {blankWorkout, validWorkout} from '../src/workout/store.js';
 
@@ -73,4 +73,22 @@ test('malformed backups cannot be restored',()=>{
   ]) {
     assert.throws(()=>readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),...patch})));
   }
+});
+
+test('slider settings are off by default, keep valid steps, and an older backup without them gets the defaults',()=>{
+  assert.equal(defaultPreferences.sliders,false);
+  assert.equal(defaultPreferences.calorieStep,10);
+  assert.equal(defaultPreferences.gramStep,1);
+  const on={...data,preferences:{...data.preferences,sliders:true,calorieStep:25,gramStep:5}};
+  assert.deepEqual(readBackup(makeBackup(on)),on);
+  assert.deepEqual(preferencesFor({sliders:'yes',calorieStep:7,gramStep:'5'}),defaultPreferences);
+  assert.deepEqual(preferencesFor({sliders:true,calorieStep:50,gramStep:10}),{...defaultPreferences,sliders:true,calorieStep:50,gramStep:10});
+  const {sliders,calorieStep,gramStep,...older}=data.preferences;
+  assert.deepEqual(readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:older})),data);
+  for (const patch of [{sliders:1},{calorieStep:7},{calorieStep:'10'},{gramStep:2},{gramStep:null}]) {
+    assert.throws(()=>readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:{...data.preferences,...patch}})));
+  }
+  globalThis.localStorage={getItem:()=>JSON.stringify({...on,preferences:{...on.preferences,gramStep:3}})};
+  try { assert.deepEqual(readData().preferences,{...on.preferences,gramStep:1}); }
+  finally { delete globalThis.localStorage; }
 });
