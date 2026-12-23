@@ -3,6 +3,7 @@ import { store } from '../native.js';
 export const workoutKey = 'graphite.workout.v1';
 export const GOALS = ['Maintaining', 'Bulking', 'Cutting', 'Build Strength'], LEVELS = ['Beginner', 'Intermediate', 'Advanced'];
 export const MUS = { chest: 'Chest', abs: 'Abs', obliques: 'Obliques', lats: 'Lats', traps: 'Traps', rotatorcuff: 'Rotator Cuff', lowerback: 'Lower Back', neck: 'Neck', shoulders: 'Shoulders', reardelts: 'Rear Delts', triceps: 'Triceps', biceps: 'Biceps', forearms: 'Forearms', glutes: 'Glutes', abductors: 'Outer Hips', quads: 'Quads', hamstrings: 'Hamstrings', adductors: 'Inner Thighs', calves: 'Calves', shins: 'Shins' };
+export const GROUPS = [['Back', ['lats', 'traps', 'rotatorcuff', 'lowerback', 'neck']], ['Chest', ['chest']], ['Shoulders', ['shoulders', 'reardelts']], ['Triceps', ['triceps']], ['Biceps', ['biceps']], ['Abs', ['abs', 'obliques']], ['Forearms', ['forearms']], ['Glutes', ['glutes', 'abductors']], ['Upper Leg', ['quads', 'hamstrings', 'adductors']], ['Lower Leg', ['calves', 'shins']]];
 export const EQUIP = [['Free weights', ['Barbell', 'Dumbbell', 'Kettlebell', 'EZ bar']], ['Machines', ['Machine', 'Cable']], ['Small kit', ['Bands', 'Medicine ball', 'Exercise ball', 'Foam roller', 'Other']]];
 export const PATTERNS = ['Squat / Lunge Pattern', 'Hinge Pattern', 'Horizontal Push', 'Vertical Push', 'Horizontal Pull', 'Vertical Pull', 'Rotate / Twist', 'Anti-Rotate', 'Locomotion', 'Jump / Land', 'Olympic Lift', 'Isolation', 'Joint Action', 'Stretch / Mobility'];
 export const RT = [['wr', 'Weight and Reps'], ['r', 'Reps'], ['rd', 'Reps and Duration'], ['d', 'Duration'], ['c', 'Duration-based Cardio', 'with distance and kcal']];
@@ -48,11 +49,31 @@ export function validWorkout(x) {
     run: running(w.run), auto: Math.min(3600, Math.max(5, whole(w.auto, 3600) || b.auto)), keep: w.keep !== false
   };
 }
+// One part that fails the check must not cost the rest: what still passes on its own, and the parts that do not.
+function sort(x) {
+  const src = isObj(x) ? x : {}, good = blankWorkout(), bad = {}, ok = part => { try { return !!validWorkout({ ...blankWorkout(), ...part }); } catch { return false; } };
+  const split = (l, fits, put) => { const no = l.filter(v => !fits(v)); if (no.length) put(bad, no); if (no.length < l.length || !l.length) put(good, l.filter(v => !no.includes(v))); };
+  for (const [k, v] of Object.entries(src)) {
+    if (['plans', 'log', 'favs', 'custom'].includes(k) && Array.isArray(v)) split(v, i => ok({ [k]: [i] }), (to, l) => { to[k] = l; });
+    else if (k === 'notes' && isObj(v)) for (const [name, l] of Object.entries(v)) split(Array.isArray(l) ? l : [l], n => ok({ notes: { [name]: [n] } }), (to, some) => { (to.notes ??= {})[name] = some; });
+    else if (['goals', 'weights'].includes(k) && isObj(v)) for (const [name, g] of Object.entries(v)) (ok({ [k]: { [name]: g } }) ? good : bad[k] ? bad : Object.assign(bad, { [k]: {} }))[k][name] = g;
+    else if (k !== 'v' && k in good && ok({ [k]: v })) good[k] = v; else bad[k] = v;
+  }
+  return [validWorkout(good), bad];
+}
+export function workoutFrom(raw) { if (!raw) return blankWorkout(); let x = null; try { x = JSON.parse(raw); return validWorkout(x); } catch { return sort(x)[0]; } }
 // Data that fails the check is copied to its own key first, because the next save replaces it.
 export let damaged = '';
 export function readWorkout() {
-  let raw; try { raw = store.getItem(workoutKey); return raw ? validWorkout(JSON.parse(raw)) : blankWorkout(); } catch {
-    if (raw) try { damaged = 'lost'; store.setItem(workoutKey + '.damaged', raw); damaged = 'kept'; } catch { /* no room for a copy */ }
-    return blankWorkout();
-  }
+  damaged = ''; let raw; try { raw = store.getItem(workoutKey); } catch { return blankWorkout(); }
+  let x = null; try { return raw ? validWorkout(x = JSON.parse(raw)) : blankWorkout(); } catch { /* see below */ }
+  const [good, bad] = sort(x), aside = text => { try { store.setItem(workoutKey + '.damaged', text); return true; } catch { return false; } }, some = JSON.stringify(good) !== JSON.stringify(blankWorkout());
+  // The notes of the second copy still name what is left out here. They must not make it look deleted.
+  try { store.removeItem(workoutKey + '.sync'); } catch { /* storage is gone */ }
+  let kept = aside(raw);
+  // No room for a second copy of everything: only the parts that could not be read. With nothing readable the original itself moves aside.
+  if (!kept && some) kept = aside(JSON.stringify(bad));
+  else if (!kept) try { store.removeItem(workoutKey); kept = aside(raw); if (!kept) store.setItem(workoutKey, raw); } catch { /* storage is gone */ }
+  if (kept && some) try { store.setItem(workoutKey, JSON.stringify(good)); } catch { /* the next save does it */ }
+  damaged = kept ? 'kept' : 'lost'; return good;
 }

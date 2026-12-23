@@ -4,6 +4,9 @@
   font-weight:200 800;
   font-display:swap;
 }
+/* How tall the Home grid is. Not inherited, so another height does not restyle all the widgets. Registering a name counts
+   for the whole page, the Workout tab included, so this name is Home's alone. */
+@property --rows {syntax:"*";inherits:false}
 :root {
   font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
   color-scheme:dark;
@@ -59,17 +62,18 @@ b,strong {font-weight:680}
 }
 .app::-webkit-scrollbar {display:none}
 @media (min-width:540px) and (min-height:620px), (hover:hover) and (min-height:955px) {
+  :root {--frame:max(0px,calc((100dvh - 954px)/2))}
   body {display:grid;grid-template-columns:minmax(0,1fr);place-items:center;height:100dvh;background:#060709}
   #root {
     width:min(100%,var(--width));max-height:954px;overflow:hidden;
     border-radius:clamp(0px,100dvh - 954px,34px);
   }
 }
-header,.actions,.split,.calendar-head,.sheet-head,.meals-heading {display:flex;align-items:center;justify-content:space-between}
+header,.actions,.calendar-head,.sheet-head,.meals-heading {display:flex;align-items:center;justify-content:space-between}
 header {min-height:44px;margin:0 2px var(--gap) 3px;gap:10px;flex-wrap:wrap}
 h1 {font-weight:680;font-size:2.125rem;line-height:1.16;letter-spacing:-.04em}
 h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
-.surface h2,.surface .cal-label,.meals-heading h2 {font-size:1.125rem;font-weight:610;letter-spacing:-.025em;line-height:1.25}
+.surface h2,.meals-heading h2 {font-size:1.125rem;font-weight:610;letter-spacing:-.025em;line-height:1.25}
 .page>.surface+.surface {margin-top:var(--gap)}
 .actions {gap:10px;margin-left:auto}
 .surface,.glass {position:relative;isolation:isolate;border-radius:var(--radius)}
@@ -151,7 +155,6 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
 [aria-current=date] .weekday {color:var(--heat)}
 .date-strip .has-log::after,.calendar .has-log::after {position:absolute;content:"";width:4px;height:4px;border-radius:50%;background:var(--heat);bottom:-5px}
 @keyframes appear {from{opacity:.5;transform:translateY(-3px)}}
-.cal-label {display:flex;align-items:center;gap:6px;font-size:1rem;font-weight:600;letter-spacing:-.022em}
 
 .Protein {--accent:#89cdff}
 .Carbs {--accent:#7cdec2}
@@ -159,12 +162,10 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
 .macro-name,.field>span:first-child {font-size:.875rem;font-weight:540;display:flex;align-items:center;gap:6px}
 .macro-name i,.field i {width:8px;height:8px;border-radius:50%;background:var(--accent)}
 .macro {display:flex;flex-direction:column;align-items:stretch}
-.home-progress {height:5px;background:#ffffff1c;border-radius:20px;overflow:hidden}
-.home-progress i {display:block;background:var(--accent);height:100%;border-radius:inherit;transform-origin:left;transition:transform .38s var(--ease)}
-.disclosure,.wide-link,.bookmark-toggle {width:100%;min-height:clamp(45px,6svh,54px);font-size:.9375rem;justify-content:flex-start;gap:10px;border-top:1px solid var(--line);font-weight:500}
+.disclosure,.bookmark-toggle {width:100%;min-height:clamp(45px,6svh,54px);font-size:.9375rem;justify-content:flex-start;gap:10px;border-top:1px solid var(--line);font-weight:500}
 .disclosure {color:#e7e7ec}
 .disclosure svg:first-child {color:#c5c5ce}
-.chevron,.wide-link svg:not(:first-child) {margin-left:auto;color:var(--sub);transition:transform .24s var(--ease)}
+.chevron {margin-left:auto;color:var(--sub);transition:transform .24s var(--ease)}
 [aria-expanded=true] .chevron {transform:rotate(180deg)}
 .meal-list {
   --icon:36px;--indent:calc(var(--icon) + 13px);
@@ -209,7 +210,7 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
   width:32px;height:32px;border-radius:50%;display:grid;place-items:center;flex:none;
   background:#ffffff10;color:#dcdce4;
 }
-.meal-row:active:not(:disabled),.entry:active:not(:disabled),.wide-link:active:not(:disabled) {transform:none;opacity:.65}
+.meal-row:active:not(:disabled),.entry:active:not(:disabled) {transform:none;opacity:.65}
 .meal-row:active .add,.meal-plus:active .add {background:#ffffff24}
 .meal-head {display:flex;align-items:center}
 .meal-head .meal-row {flex:1;padding-block:6px;padding-right:5px}
@@ -262,34 +263,9 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
   box-shadow:inset 0 1px 3px white,inset 0 -1px 3px #0002,0 3px 9px #0005;
 }
 
-/* Home and the saved food list */
-.home-energy,.overview,.recents {padding:0 var(--inset)}
-.home-energy {padding-top:var(--inset)}
-.overview,.recents {padding-top:6px}
-.recents h2,.heading {min-height:44px;display:flex;align-items:center}
-.heading {margin-bottom:6px}
-.home-energy strong {font-size:2.625rem;display:block;line-height:1.2;letter-spacing:-.04em;margin:9px 0 17px;overflow-wrap:anywhere}
-strong small {font-size:1.25rem;font-weight:510;letter-spacing:-.02em;color:var(--sub)}
-.home-progress {--accent:#f5f6fc;background:#ffffff1c;height:8px;margin:6px 0 10px}
-.split,.legend {color:var(--sub);font-size:.8125rem;gap:4px}
-.wide-link {margin-top:17px}
-.recents .entry+.entry,.favorite+.favorite {border-top:1px solid var(--line)}
-.recents .entry {min-height:62px;gap:12px;padding:8px 0}
-.recents .wide-link {margin:0;min-height:54px}
-.overview .chart:last-child {padding-bottom:15px}
-.legend {display:flex;justify-content:space-between;margin-bottom:9px}
-.columns {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));position:relative;--chart:clamp(74px,11.5svh,117px)}
-.guide {position:absolute;top:calc(var(--chart)*(1 - var(--goal)));border-top:1px dashed #ffffff50;width:100%;pointer-events:none}
-.day {flex-direction:column;gap:0;position:relative;border-radius:14px}
-.column {height:var(--chart);display:flex;align-items:flex-end;justify-content:center;width:100%;position:relative}
-.column::before {content:"";position:absolute;inset:0 0 0 auto;border-right:1px solid #ffffff0c}
-.day:last-child .column::before {display:none}
-.column i {display:block;background:linear-gradient(#ffb067,#ff8141);width:50%;max-width:23px;min-height:3px;border-radius:7px;transition:height .26s var(--ease)}
-.empty-day {height:3px;width:45%;max-width:20px;border-radius:4px;background:#63636c}
-.day .day-label {margin-top:6px;max-width:39px;font-size:.75rem;padding:4px 0;gap:2px}
-.day .day-number {font-size:.9375rem}
+/* The saved food list */
+.favorite+.favorite {border-top:1px solid var(--line)}
 .calendar [aria-pressed=true] span {background:var(--ink);color:#141415}
-.day[aria-pressed=false] .column i {opacity:.66}
 
 .primary,.remove {min-height:49px;border-radius:30px;font-weight:710;font-size:15px}
 .primary {width:100%;background:linear-gradient(170deg,#fff,#e9e9ef);color:#141416;box-shadow:inset 0 1px 1px #fffd,inset 0 -2px 3px #0002,0 4px 20px #0002}
@@ -316,7 +292,9 @@ dialog {
   backdrop-filter:blur(36px) saturate(140%);
 }
 dialog[open] {animation:slide .16s var(--ease)}
-dialog::backdrop {background:#0009;backdrop-filter:blur(5px)}
+dialog::backdrop {background:#0009;backdrop-filter:blur(5px);animation:dim .16s}
+@keyframes dim {from {opacity:0}}
+.sheet.panel {animation:settings-in .16s var(--ease)}
 @keyframes slide {from {transform:translateY(40px);opacity:.3}}
 .sheet {display:flex;flex-direction:column;max-height:calc(100dvh - 14px - env(safe-area-inset-top));padding-bottom:max(18px,env(safe-area-inset-bottom));border-radius:inherit;box-shadow:inset 0 1px .5px #ffffff4d,inset 1px 0 .5px #ffffff20,inset -1px 0 .5px #ffffff20}
 .sheet-head {padding:12px var(--inset);min-height:66px;flex:none;gap:12px}
@@ -330,6 +308,16 @@ dialog::backdrop {background:#0009;backdrop-filter:blur(5px)}
 .sheet-footer {flex:none;padding:12px var(--inset) 0;position:relative}
 .submit-row {display:flex;align-items:center;gap:12px}
 .submit-row .primary span {font-weight:540}
+/* The number keyboard: its own panel at the bottom of the screen, with the sheet standing on it */
+.keyboard {inset:auto 0 var(--frame,0px);width:min(100%,var(--width));max-width:100%;margin:0 auto;border:0;border-top:1px solid #ffffff1c;color:inherit;background:#141518;padding:8px 8px calc(8px + env(safe-area-inset-bottom));grid-template-columns:repeat(4,1fr);gap:6px;animation:keys .18s var(--ease)}
+.keyboard:popover-open {display:grid}
+@keyframes keys {from {transform:translateY(100%)}}
+.keyboard button {height:44px;border-radius:12px;background:#ffffff1c;font-size:1.3125rem;font-weight:540;display:grid;place-items:center;touch-action:manipulation;user-select:none}
+.keyboard button:is([data-key=back],[data-key="+"],[data-key="−"],[data-key=next]) {background:#ffffff0d}
+.keyboard [data-key=next] {grid-column:span 2;font-size:1rem;font-weight:620}
+.keyboard button:active {background:#ffffff40!important}
+dialog {bottom:var(--keys,0px);transition:bottom .18s var(--ease)}
+dialog:has(.keyboard:popover-open) .sheet {padding-bottom:12px;max-height:calc(100dvh - 14px - env(safe-area-inset-top) - var(--keys,0px))}
 .form-error {font-size:.875rem;color:#ffa199;margin-bottom:10px;line-height:1.4}
 .remove {flex:none;width:49px;color:#ff8f8a;background:#ff4e451c}
 .calendar-head button {min-height:44px;min-width:44px}
@@ -430,9 +418,12 @@ input::placeholder {color:#b7b7c1;opacity:1}
 /* Above the Start Workout and running-workout bars. */
 #root:has(.app:not([hidden]) .workout-host.has-bar) .toast {bottom:calc(var(--dock-size) + 84px);z-index:7}
 #root:has(.toast) .workout-host {--lift:60px}
+.app:has(.workout-host.in-day)>header {display:none}
 .toast button {color:#9bcdff;padding-left:8px;min-height:44px;pointer-events:auto}
 @media (min-width:540px) and (min-height:620px) {
   dialog {bottom:auto;top:50%;translate:0 -50%;border-radius:30px;width:444px}
+  dialog:has(.keyboard:popover-open) {top:auto;bottom:var(--keys);translate:none;border-radius:30px 30px 0 0}
+  .keyboard {width:444px;border-radius:0 0 22px 22px}
 }
 @media (hover:hover) {
   .tab:hover,.add:hover,.sheet-head .circle:hover {background-color:#ffffff0e}
@@ -460,11 +451,6 @@ input::placeholder {color:#b7b7c1;opacity:1}
 @media (max-height:775px) {
   .meal-list {--icon:34px}
   .meal-art svg {width:22px;height:22px}
-  .recents .wide-link {min-height:48px}
-  .home-energy strong {margin:5px 0 12px}
-  .home-energy .wide-link {margin-top:12px}
-  .home-energy {padding-top:14px}
-  .overview .chart:last-child {padding-bottom:10px}
 }
 /* Keep the full date selector and accessible meal buttons on short screens. */
 @media (max-height:679px) {
@@ -646,7 +632,7 @@ input::placeholder {color:#b7b7c1;opacity:1}
   background:linear-gradient(145deg,#292a31,#1e1f24 70%);
 }
 .macro-amount {display:flex;align-items:baseline;justify-content:space-between;gap:5px}
-.macro-grams,.split,.legend,.nutrient-input {font-variant-numeric:tabular-nums}
+.macro-grams,.nutrient-input {font-variant-numeric:tabular-nums}
 .daily-stats {
   display:grid;align-items:center;
   grid-template-columns:min(45%,var(--ring-max)) minmax(0,1fr);
@@ -734,6 +720,7 @@ input::placeholder {color:#b7b7c1;opacity:1}
 @keyframes settings-in {from{opacity:.4;transform:translateX(12px)}}
 .settings-scroll::-webkit-scrollbar {display:none}
 .setting-group+.setting-group {margin-top:var(--section-space)}
+.app-version {margin:var(--section-space) 0 0;text-align:center;color:var(--sub);font-size:.8125rem}
 .setting-group h2 {margin:0 4px 10px;font-size:1.1rem;font-weight:610;letter-spacing:-.023em}
 .setting-group .surface {border-radius:21px;overflow:hidden;container:setting / inline-size}
 .setting-row {
@@ -806,9 +793,9 @@ input::placeholder {color:#b7b7c1;opacity:1}
   .setting-end span {grid-column:2}
   .setting-end:has(span) svg {grid-column:3;grid-row:1/3}
 }
-.reduce-motion *,.reduce-motion *::before,.reduce-motion *::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+.reduce-motion *,.reduce-motion *::before,.reduce-motion *::after,.reduce-motion *::backdrop {animation:none!important;transition:none!important;scroll-behavior:auto!important}
 @media (prefers-reduced-motion:reduce) {
-  *,*::before,*::after {animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  *,*::before,*::after,*::backdrop {animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 .warning.quiet {color:var(--sub)}
 .warning.update {display:flex;align-items:center;justify-content:space-between;gap:12px}

@@ -3,6 +3,7 @@ import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
+import {version} from './version.mjs';
 
 // Keep the preview portable. All UI, fonts and scripts travel in one HTML file.
 const source = async file => readFile(file, 'utf8');
@@ -19,10 +20,10 @@ const output = await build({
   plugins: [lean],
   entryPoints: ['src/main.jsx'], jsx: 'automatic', bundle: true, minify: true,
   loader: {'.css':'text'}, write: false, target: ['chrome100','safari16'], legalComments: 'none',
-  define: {'process.env.NODE_ENV': '"production"'}
+  define: {'process.env.NODE_ENV': '"production"', APP_VERSION: JSON.stringify(version)}
 });
 const font = await readFile('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');
-const css = (await source('src/styles.css')).replace('INTER_WOFF',font.toString('base64'));
+const css = ((await source('src/styles.css'))+(await source('src/home/home.css'))+(await source('src/home/editor.css'))+(await source('src/home/gallery.css'))).replace('INTER_WOFF',font.toString('base64'));
 const licenses = await Promise.all(['react','react-dom','scheduler','lucide-react','@fontsource-variable/inter']
   .map(async name => name+'\n'+await source('node_modules/'+name+'/LICENSE')));
 licenses.push('react-native-body-highlighter (muscle map shapes)\n'+await source('src/workout/body-LICENSE.txt'));
@@ -36,7 +37,7 @@ const page = id => `<!doctype html>
 <meta name="color-scheme" content="dark">
 <meta name="mobile-web-app-capable" content="yes">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23171719'/%3E%3Cpath d='M17 46a20 20 0 1 1 30 0' fill='none' stroke='white' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='33' r='7' fill='%23ff974a'/%3E%3C/svg%3E">
-<title>Graphite · Food</title>
+<title>Graphite ${version} · Food</title>
 <meta name="graphite-build" content="${id}">
 <style>${css}</style>
 <script>document.fonts.load('16px Inter') // start on the font now, so the first screen is drawn once, in the right font</script>
@@ -71,4 +72,3 @@ if (process.argv.includes('--serve')) {
     res.end(await readFile('dist/index.html'));
   }).listen(port,'127.0.0.1',()=>console.log('Graphite ready at http://127.0.0.1:'+port+'/'));
 }
-

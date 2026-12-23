@@ -3,9 +3,9 @@
 // Nothing here runs on a tap: the tap saves to the browser, and the rest follows a moment later.
 import {useSyncExternalStore} from 'react';
 import {readData, storageKey} from './log.js';
-import {makeBook, makeCloud} from './sync.js';
+import {makeBook, makeCloud, saveData} from './sync.js';
 import {foodParts, workoutParts} from './records.js';
-import {workoutKey} from './workout/store.js';
+import {workoutKey, workoutFrom} from './workout/store.js';
 import {hubDb, onBuild} from './hub.js';
 import {store} from './native.js';
 
@@ -17,15 +17,20 @@ let cloud = null;
 const soon = () => cloud?.soon();
 
 // ---------- food ----------
-const foodBook = makeBook({metaKey:storageKey+'.sync', storage, immutable:true, changed:soon, current:()=>raw(storageKey)===seen, ...foodParts});
+const foodBook = makeBook({metaKey:storageKey+'.sync', storage, immutable:true, changed:soon, current:()=>raw(storageKey)===seen, failed:()=>!booted || !!food.temporary, ...foodParts});
 const watchers = new Set();
 let food, seen, had, booted = false, due = 0;
 function readFood() {
+  const home = food?.home;
   seen = raw(storageKey);
   food = readData();
   had = !!seen && !food.repaired && !food.temporary;
   booted = false;
-  if (food.repaired) { const {repaired,...rest}=food; food=rest; write(food); }
+  // An older version of the app in another window saves without Home. One that was emptied here is an empty list.
+  const dropped = home && !food.home && !food.temporary;
+  // The notes still name what could not be read. They must not make it look deleted.
+  if (food.repaired) try { storage.removeItem(storageKey+'.sync'); } catch { /* storage is gone */ }
+  if (food.repaired || dropped) { const {repaired,...rest}=food; food = write(dropped?{...rest,home}:rest); }
   later();
 }
 // Entries are never changed in place, so each one is turned into text once.
@@ -36,13 +41,15 @@ const serialize = data => '{'+Object.keys(data).filter(k=>data[k]!==undefined).m
 function write(next) {
   const {temporary,...rest} = next;
   // Try every time. One failed save must not turn saving off for the rest of the visit.
-  try { const s = serialize(rest); foodBook.touch(); storage.setItem(storageKey,s); seen = s; return rest; }
+  try { const s = serialize(rest); foodBook.touch(); saveData(storage,storageKey,s); seen = s; if (booted) lookAfter(storageKey); return rest; }
   catch { seen = raw(storageKey); return {...rest,temporary:true}; }
 }
+// Storage is so full that not all the notes fit. Those about this change are then written right away, or a crash would make it look old.
+const lookAfter = key => { if (raw(key) && !raw(key+'.sync')?.startsWith('{"v":1')) setTimeout(tidyNow); };
 // The records for the second copy follow the saved data.
 function follow() {
   clearTimeout(due); due = 0;
-  if (!booted) { foodBook.boot(food,had); had = true; booted = true; soon(); } else foodBook.commit(food);
+  if (!booted) { booted = true; foodBook.boot(food,had); had = true; soon(); } else foodBook.commit(food);
   tidy();
 }
 const later = () => { due ||= setTimeout(follow,250); };
@@ -55,7 +62,7 @@ function newest() {
   return food;
 }
 export function setFood(next) {
-  food = write(next);
+  food = write(food.home && !next.home?{...next,home:[]}:next);
   later();
   tell();
   return !food.temporary;
@@ -68,15 +75,27 @@ readFood();
 // ---------- workouts ----------
 // The workout engine is a big piece of code with a big exercise library. It starts after the first screen is up,
 // or at once when something needs it.
+// A number that goes up with every change of the workouts, for the Home widgets.
+let edition = 0;
+const editions = new Set();
+const changedWorkout = () => { edition++; editions.forEach(f=>f()); };
+export const useWorkoutEdition = () => useSyncExternalStore(f=>{editions.add(f);return ()=>editions.delete(f);},()=>edition);
 let engine = null, loading = null, ran = false, timer = 0, waiting = false;
 const engineWatchers = new Set();
-const workoutBook = makeBook({metaKey:workoutKey+'.sync', storage, changed:soon, current:()=>!!engine?.workoutStored(), ...workoutParts});
-function bootRun() { clearTimeout(timer); timer = 0; workoutBook.boot(engine.liveWorkout(),!!raw(workoutKey) && !engine.workoutDamaged()); ran = true; }
-function note() { clearTimeout(timer); timer = 0; if (!ran) bootRun(); else workoutBook.commit(engine.liveWorkout()); tidy(); }
+// What storage held before the last save of the workouts. If it still does, and that is not what is on screen, the save did not fit.
+let before;
+const notSaved = ()=>{ const now = raw(workoutKey); return now===before && now!==JSON.stringify(engine.liveWorkout()); };
+// With one of its pages open the workout tab holds on to its own copy, while another window may have saved more. The records follow what is saved.
+let noted; // what storage held when the records were last brought up to date
+const behind = ()=>!!raw(workoutKey) && !engine.workoutStored();
+const workoutBook = makeBook({metaKey:workoutKey+'.sync', storage, changed:soon, current:()=>raw(workoutKey)===noted, failed:notSaved, ...workoutParts});
+function bootRun() { clearTimeout(timer); timer = 0; noted = raw(workoutKey); workoutBook.boot(behind()?workoutFrom(noted):engine.liveWorkout(),!!noted && !engine.workoutDamaged()); ran = true; soon(); }
+function note() { clearTimeout(timer); timer = 0; if (!ran || behind()) bootRun(); else { noted = raw(workoutKey); workoutBook.commit(engine.liveWorkout()); } tidy(); }
 export function loadWorkout() {
   return loading ??= import('./workout/app.js').then(app=>{
     engine = app;
-    app.onWorkoutSaved(()=>{ workoutBook.touch(); timer ||= setTimeout(note,300); });
+    app.onWorkoutSaved(()=>{ before = raw(workoutKey); workoutBook.touch(); timer ||= setTimeout(note,300); queueMicrotask(()=>{ changedWorkout(); if (ran) lookAfter(workoutKey); }); });
+    app.onWorkoutTaken(()=>{ bootRun(); changedWorkout(); });
     engineWatchers.forEach(f=>f());
     idle(connect);
     return app;
@@ -88,7 +107,8 @@ export const workoutEngine = () => engine;
 // ---------- both ----------
 // The notes that go with the records are written when things are quiet, and before anything is sent.
 let tidying = 0;
-function tidyNow() { clearTimeout(tidying); tidying = 0; foodBook.flush(); workoutBook.flush(); }
+// They are brought up to date first: another window may have saved just now, and notes from before that would make its copy look incomplete.
+function tidyNow() { catchUp(); clearTimeout(tidying); tidying = 0; foodBook.flush(); workoutBook.flush(); }
 const tidy = () => { clearTimeout(tidying); tidying = setTimeout(()=>idle(tidyNow),1500); };
 function catchUp() { if (due || !booted) follow(); if (engine && (timer || !ran)) note(); }
 
@@ -97,9 +117,10 @@ function apply(book,records) {
     newest();
     if (due || !booted) follow();
     const got = book.merge(records(),food);
-    if (got) { food = write({...got.state,...(food.temporary?{temporary:true}:{})}); got.done(); tell(); tidy(); }
+    if (got) { food = write(got.state); got.done(); later(); tell(); }
     return;
   }
+  engine.reloadWorkout();
   // Pages and sheets hold on to the data they show, so wait until none is open.
   if (!engine.workoutIdle()) { waiting = true; return; }
   if (timer || !ran) note();
@@ -110,14 +131,14 @@ setInterval(()=>{ if (waiting && engine.workoutIdle()) { waiting = false; cloud?
 
 function refresh() {
   newest();
-  if (engine?.reloadWorkout()) bootRun();
+  engine?.reloadWorkout();
 }
 addEventListener('storage',e=>{
   if (e.key===storageKey && raw(storageKey)) { readFood(); tell(); soon(); }
-  if (e.key===workoutKey && engine?.reloadWorkout(true)) { bootRun(); soon(); }
+  if (e.key===workoutKey) engine?.reloadWorkout(true);
 });
 addEventListener('focus',refresh);
-function leave() { catchUp(); tidyNow(); cloud?.flush(); }
+function leave() { tidyNow(); cloud?.flush(); }
 addEventListener('pagehide',leave);
 document.addEventListener('visibilitychange',()=>{ if (document.visibilityState==='hidden') leave(); else { refresh(); soon(); } });
 addEventListener('online',soon);

@@ -1,34 +1,41 @@
 // How the food log and the workouts are split into records, and put back together. See sync.js.
 import {defaultPreferences, initialGoals, preferencesFor, validEntry, validGoals} from './log.js';
 import {changedMicroGoals} from './nutrients.js';
-import {blankWorkout, runId, validWorkout} from './workout/store.js';
+import {validHome} from './home/layout.js';
+import {blankWorkout, runId, validWorkout, workoutFrom} from './workout/store.js';
 import {canon} from './sync.js';
 
 const live = (R,kind) => [...R].filter(([k,r])=>r.v!==null && k.startsWith(kind+'/')).sort((a,b)=>a[1].n-b[1].n || (a[0]<b[0]?-1:1));
 const tries = fn => { try { return fn(); } catch { return false; } };
 
+const usual = {'set/goals':initialGoals,'set/micro':{},'set/preferences':defaultPreferences,'set/home':[]};
 export const foodParts = {
-  *flatten({log,saved,goals,microGoals,preferences}) {
+  *flatten({log,saved,goals,microGoals,home,preferences}) {
     for (const item of log) yield ['e/'+item.date+'/'+item.id,item];
     // Saved foods and custom exercises show the newest first.
     for (const item of [...saved].reverse()) yield ['s/'+item.id,item];
     yield ['set/goals',goals];
     yield ['set/micro',microGoals||{}];
     yield ['set/preferences',preferences];
+    // Missing is not the same as emptied: a version of the app from before Home saves without it.
+    if (home) yield ['set/home',home];
   },
-  isDefault: (key,v) => ({'set/goals':initialGoals,'set/micro':{},'set/preferences':defaultPreferences})[key]!==undefined
-    && canon(v)===canon({'set/goals':initialGoals,'set/micro':{},'set/preferences':defaultPreferences}[key]),
+  isDefault: (key,v) => usual[key]!==undefined && canon(v)===canon(usual[key]),
   valid(key,v) {
     if (key.startsWith('e/')) return v===undefined || (validEntry(v,true) && key==='e/'+v.date+'/'+v.id);
     if (key.startsWith('s/')) return v===undefined || (validEntry(v) && key==='s/'+v.id);
     if (key.startsWith('y/food')) return /^y\/food\d{4}$/.test(key);
     if (key==='set/goals') return v===undefined || validGoals(v);
+    // An empty list means the last widget was removed. A list with nothing usable in it is damage, and must not empty this one.
+    if (key==='set/home') return v===undefined || (Array.isArray(v) && (!v.length || validHome(v).length>0));
     return key==='set/micro' || key==='set/preferences' ? v===undefined || (!!v && typeof v==='object') : false;
   },
   project(R,state) {
     const micro = changedMicroGoals(R.get('set/micro')?.v || {});
+    // Removing the last widget leaves an empty list. No value at all comes from an app too old to know Home, so it says nothing.
+    const kept = R.get('set/home')?.v, home = kept?validHome(kept):state.home;
     return {log:live(R,'e').map(([,r])=>r.v), saved:live(R,'s').map(([,r])=>r.v).reverse(),
-      goals:R.get('set/goals')?.v || state.goals, ...(Object.keys(micro).length?{microGoals:micro}:{}),
+      goals:R.get('set/goals')?.v || state.goals, ...(Object.keys(micro).length?{microGoals:micro}:{}), ...(home?{home}:{}),
       preferences:R.has('set/preferences')?preferencesFor(R.get('set/preferences').v):state.preferences};
   }
 };
@@ -78,3 +85,18 @@ export const workoutParts = {
       cur:own.cur ?? null, auto:own.auto, keep:own.keep, sel:S.sel, run});
   }
 };
+
+// Two windows of one browser changed the workouts. What this one changed since `base` goes on top of what the other one saved.
+// All three are texts, and so is the answer.
+export function joinWorkouts(base,mine,theirs) {
+  const [was,own,other] = [base,mine,theirs].map(text=>{ const S = workoutFrom(text); return {S,at:new Map(workoutParts.flatten(S))}; });
+  const same = (k,a,b)=>a===b || (a!==undefined && b!==undefined && canon(workoutParts.mark(a,k))===canon(workoutParts.mark(b,k)));
+  const R = new Map(); let n = 0;
+  for (const [k,v] of other.at) R.set(k,{n:++n,v});
+  for (const k of new Set([...was.at.keys(),...own.at.keys()])) {
+    const v = own.at.get(k);
+    // A rest timer alone is not a change, but where nothing else differs this window's timer stays.
+    if (!same(k,v,was.at.get(k)) || (v!==undefined && same(k,v,other.at.get(k)))) R.set(k,{n:R.get(k)?.n ?? ++n,v:v ?? null});
+  }
+  return JSON.stringify(workoutParts.project(R,own.S));
+}

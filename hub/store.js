@@ -11,7 +11,7 @@ const okPath = p => typeof p === 'string' && p.length <= 80 && /^[a-z]+(\/[\w-]+
 const okRow = r => Array.isArray(r) && r.length === 5 && typeof r[0] === 'string' && r[0].length <= 300 && Number.isSafeInteger(r[1]) && r[1] >= 0 && Number.isFinite(r[2]) && Number.isFinite(r[3]) && r[4] !== undefined;
 
 export function makeStore({ file = '', books = [], log = () => {} } = {}) {
-  const docs = new Map(), watchers = new Set(); let rev = 0, epoch = randomBytes(6).toString('hex'), timer = 0, dirty = false, kept = false;
+  const docs = new Map(), watchers = new Set(); let rev = 0, epoch = randomBytes(6).toString('hex'), timer = 0, dirty = false, kept = false, told = false;
   // The same fingerprint the app uses, so two records changed in the same millisecond are settled the same way everywhere.
   const print = row => { if (row[4] === null) return ''; const b = books.find(b => b.valid(row[0])); try { return hash(canon(b ? b.mark(row[4], row[0]) : row[4])); } catch { return ''; } };
   const newer = (a, b) => !b || (a[1] !== b[1] ? a[1] > b[1] : a[2] !== b[2] ? a[2] > b[2] : print(a) > print(b));
@@ -28,15 +28,22 @@ export function makeStore({ file = '', books = [], log = () => {} } = {}) {
     }
   }
   function save() {
-    clearTimeout(timer); timer = 0; if (!file || !dirty) return; dirty = false;
+    clearTimeout(timer); timer = 0; if (!file || !dirty) return;
     mkdirSync(dirname(file), { recursive: true });
     // One copy of the file as it was when this run started, in case something goes badly wrong.
     if (!kept) { kept = true; if (existsSync(file)) copyFileSync(file, file + '.bak'); }
     const tmp = file + '.tmp';
     writeFileSync(tmp, JSON.stringify({ v: 1, epoch, rev, docs: Object.fromEntries([...docs].map(([p, d]) => [p, { rev: d.rev, r: d.body.r }])) }));
     renameSync(tmp, file); // in one step, so a crash leaves the old file or the new one, never half of one
+    dirty = told = false;
   }
-  const later = () => { dirty = true; timer ||= setTimeout(save, 250); timer.unref?.(); };
+  // Another program, such as a virus scan or a backup, can hold the file for a moment. The change stays in memory and is tried again.
+  const later = (ms = 250) => { dirty = true; timer ||= setTimeout(() => { try { save(); } catch (e) { held(e); } }, ms); timer.unref?.(); };
+  const held = e => { if (!told) log(`The data file could not be written (${e.message}). Trying again.`); told = true; later(1000); };
+  // Resolves when everything is in the file. Gives up after a few seconds, and then the timer above goes on trying.
+  async function saved(ms = 3000) {
+    for (const end = Date.now() + ms; ;) try { return save(); } catch (e) { if (Date.now() >= end) { held(e); throw e; } await new Promise(r => setTimeout(r, 100)); }
+  }
   // pairs: [[path, {r: rows}]]. Returns the paths that changed.
   function merge(pairs) {
     const changed = new Set();
@@ -51,7 +58,7 @@ export function makeStore({ file = '', books = [], log = () => {} } = {}) {
   }
   const watch = f => { watchers.add(f); return () => watchers.delete(f); };
   return {
-    merge, save, watch,
+    merge, save, saved, watch,
     get rev() { return rev; }, get epoch() { return epoch; },
     since: n => Object.fromEntries([...docs].filter(([, d]) => d.rev > n).map(([p, d]) => [p, d.body])),
     count: () => docs.size,

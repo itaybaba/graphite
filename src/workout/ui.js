@@ -64,11 +64,10 @@ export const sHead = (t, sub = '', l = '', r = '') => `<i class="grab"></i><div 
 export let view = 'over'; export const setView = v => { view = v; };
 export function home0() {
   const p = plan();
+  if (p && view === 'day' && day()) return dayView(p);
   if (!p) return `<section class="none">${both({}, 'sm')}<h2>No plan yet</h2><p>Make one, then add your training days.</p>${go1('Add plan', 'addplan')}${S.plans.length ? txt('Choose a saved plan', 'plans') : ''}</section>`;
   const lv = levels(share(p.days.flatMap(d => count(d.ex))));
-  return `<section id="ban"><div class="cov">${fig('front', lv, '20 250 688 500')}${fig('back', lv, '740 250 688 500')}</div><div id="bt"><h2>${esc(p.name)}</h2><button class="pill" data-a="plans">${ic('swap')}Plan</button></div></section>
-  <div class="tabs" role="tablist"><button role="tab" data-a="view" data-v="over" aria-selected="${view === 'over'}">Overview</button><button role="tab" data-a="view" data-v="day" aria-selected="${view === 'day'}">Day Details</button></div>
-  ${view === 'over' ? overview(p) : dayView(p)}`;
+  return `<section id="ban"><div class="cov">${fig('front', lv, '20 250 688 500')}${fig('back', lv, '740 250 688 500')}</div><div id="bt"><h2>${esc(p.name)}</h2><button class="pill" data-a="plans">${ic('swap')}Plan</button></div></section>${overview(p)}`;
 }
 export function overview(p) {
   return `<ul class="days" data-sort="days">${p.days.map(d => {
@@ -77,9 +76,9 @@ export function overview(p) {
   }).join('')}</ul><p class="lim"><span>${plural(p.days.length, 'day')}</span>${txt(ic('plus') + 'Add a day', 'addday')}</p>`;
 }
 export function dayView(p) {
-  const d = day(), r = S.run?.day === d?.id ? S.run : null; if (!d) return `<section class="none"><h2>No days yet</h2><p>Add your first training day.</p>${go1('Add a day', 'addday')}</section>`;
+  const d = day(), r = S.run?.day === d.id ? S.run : null;
   const list = r ? r.ex : d.ex;
-  return `<section class="card dd"><header><div><h3><em>${tag(d, p)}</em>${esc(d.name)}</h3><small class="${r ? 'bl' : ''}">${d.rest ? 'Rest day' : `Est. ${estimate({ ex: list })}, ${plural(list.length, 'exercise')}`}</small></div>${ib('body', 'bodymap', 'Muscle map for this day', d.id, 'sq')}${ib('more', 'daymenu2', 'Day menu', d.id, 'sq')}</header>
+  return `<section class="dd"><header class="bk">${ib('back', 'view', 'Back to the plan', 'over')}<div><h3>${esc(d.name)}</h3><small class="${r ? 'bl' : ''}"><em>${tag(d, p)}</em>${d.rest ? 'Rest day' : `Est. ${estimate({ ex: list })}, ${plural(list.length, 'exercise')}`}</small></div>${ib('body', 'bodymap', 'Muscle map for this day', d.id, 'sq')}${ib('more', 'daymenu2', 'Day menu', d.id, 'sq')}</header>
   <ul data-sort="${r ? 'run' : 'ex'}">${list.map((e, i) => { const fin = r && e.sets.every(s => s.done); return `<li class="er ${linked(list, i) ? 'ss' : ''}" data-id="${e.id}"><button class="grip" data-grip aria-label="Move ${esc(ex(e.x).name)}. Use the arrow keys.">${ic('grip')}</button><button class="dm" data-a="train" data-v="${e.id}"><span class="tw ${fin ? 'fin' : ''}">${exThumb(e.x)}${fin ? ic('check') : ''}</span><span><b>${esc(ex(e.x).name)}</b><small>${setLine(e)}</small></span></button></li>`; }).join('')}</ul>
   ${`<button class="addx" data-a="${r ? 'runaddex' : 'addtoday'}"><span>${ic('plus')}</span><span><b>Add Exercise</b><small>sets x reps</small></span></button>`}</section>`;
 }

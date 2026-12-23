@@ -1,9 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {AsyncLocalStorage} from 'node:async_hooks';
+import {registerHooks} from 'node:module';
 import {makeBook, makeCloud, bucketOf, canon} from '../src/sync.js';
-import {foodParts, workoutParts} from '../src/records.js';
+import {foodParts, joinWorkouts, workoutParts} from '../src/records.js';
 import {defaultPreferences, initialGoals, portionOf, totals, undoChange, readData, validEntry} from '../src/log.js';
-import {blankWorkout, runId, validWorkout} from '../src/workout/store.js';
+import {blankWorkout, readWorkout, runId, validWorkout} from '../src/workout/store.js';
+import {makeHub} from '../hub/core.js';
 
 const random = seed => () => { seed = seed+0x6D2B79F5|0; let t = Math.imul(seed^seed>>>15,1|seed); t = t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
 const turn = () => new Promise(r=>setImmediate(r));
@@ -140,4 +143,185 @@ test('one unreadable entry does not hide the rest of the log',()=>{
   const disk = new Map([['graphite.food.v1',JSON.stringify({...blankFood(),goals:{...initialGoals,Fat:99},log:[{...meal(random(1))},{id:'bad',name:'x'}]})]]);
   globalThis.localStorage = {getItem:k=>disk.get(k)??null,setItem:(k,v)=>disk.set(k,v)};
   try { const d = readData(); assert.equal(d.log.length,1); assert.equal(d.goals.Fat,99); assert.ok(disk.has('graphite.food.v1.damaged')); } finally { delete globalThis.localStorage; }
+});
+
+// ---------- the page itself ----------
+// src/vault.js as the app runs it, with a browser storage that can fill up and the Graphite server's own store. Only the workout pages
+// are left out: they need a real page, so this part does what workout/app.js does with the data. Time runs ten times faster.
+const page = new AsyncLocalStorage(), at = path => new URL('../src/'+path,import.meta.url).href;
+const workoutPart = `import {store} from '${at('native.js')}'; import {workoutKey, readWorkout, damaged} from '${at('workout/store.js')}'; import {joinWorkouts} from '${at('records.js')}'; import {saveData} from '${at('sync.js')}';
+  let S = readWorkout(), saved = () => {}, taken = () => {}, written = store.getItem(workoutKey), stale = false, open = false;
+  const put = () => { const text = JSON.stringify(S), now = store.getItem(workoutKey), all = now!==written && now!==null ? joinWorkouts(written,text,now) : text; saved(); try { saveData(store,workoutKey,all); written = text; stale ||= all!==text; } catch { /* full */ } };
+  const fresh = () => { if (!stale || open) return; stale = false; S = readWorkout(); written = store.getItem(workoutKey); taken(); };
+  export const change = f => { f(S); put(); }, liveWorkout = () => S, onWorkoutSaved = f => { saved = f; }, onWorkoutTaken = f => { taken = f; }, workoutDamaged = () => !!damaged, workoutIdle = () => !open && !stale;
+  export const pageOpen = yes => { open = yes; fresh(); };
+  export const workoutStored = () => store.getItem(workoutKey)===written, reloadWorkout = sure => { const now = store.getItem(workoutKey); if (sure || (now!==written && now!==null)) { stale = true; fresh(); } }, adoptWorkout = next => { S = next; put(); };`;
+registerHooks({
+  resolve: (name,context,next) => name==='./workout/app.js' && context.parentURL.includes('vault.js?') ? {url:'part:'+context.parentURL.split('?')[1],shortCircuit:true} : next(name,context),
+  load: (url,context,next) => url.startsWith('part:') ? {format:'module',source:workoutPart,shortCircuit:true} : next(url,context)
+});
+function browser(hub) {
+  const disk = new Map(), used = () => [...disk].reduce((n,[k,v])=>n+k.length+v.length,0); let limit = 5.2e6, current = null, opened = 0;
+  const real = {setTimeout,setInterval}, b = {disk,down:false,fill:spare=>{ limit = used()+spare; },empty:()=>{ limit = 5.2e6; }};
+  const events = {};
+  Object.assign(globalThis,{
+    localStorage:{getItem:k=>disk.get(k)??null,removeItem:k=>disk.delete(k),setItem(k,v) { v = String(v); if (used()+v.length+(disk.has(k)?-disk.get(k).length:k.length)>limit) throw Error('QuotaExceededError'); disk.set(k,v); }},
+    setTimeout:(f,ms=0,...rest)=>{ const mine = page.getStore(); return real.setTimeout(()=>{ if (!mine || mine===current) f(...rest); },mine?ms/10:ms); }, setInterval:()=>0,
+    window:globalThis, document:{visibilityState:'visible',addEventListener() {},querySelector:()=>null}, addEventListener:(name,f)=>{ (events[name] ??= []).push([page.getStore(),f]); },
+    claude:{use:async()=>{ const mine = page.getStore(), db = hub.store.db(); return {
+      collection:col=>({onSnapshot:next=>page.exit(()=>db.collection(col).onSnapshot(s=>page.run(mine,()=>{ if (mine===current && !b.unseen) next(s); })))}),
+      doc:path=>({set:async body=>{ if (b.down || mine!==current) throw {code:'unavailable'}; const text = JSON.stringify(body); await page.exit(()=>db.doc(path).set(JSON.parse(text))); }})}; }}
+  });
+  // Opens the app, or closes it without warning and opens it again.
+  b.open = async()=>{ current = {}; b.app = await page.run(current,async()=>{ const app = await import('../src/vault.js?'+hub.name+(++opened)); b.work = await app.loadWorkout(); return app; }); b.now = f=>page.run(current,f); await b.wait(); };
+  b.wait = (ms=500)=>new Promise(r=>real.setTimeout(r,ms));
+  b.other = async(key = 'graphite.food.v1')=>{ for (const [mine,f] of events.storage) if (mine===current) b.now(()=>f({key})); await b.wait(); }; // another window saved
+  b.saved = ()=>JSON.parse(disk.get('graphite.food.v1')||'{}');
+  b.close = ()=>{ current = null; hub.stop(); Object.assign(globalThis,real); for (const k of ['localStorage','window','document','addEventListener','claude']) delete globalThis[k]; };
+  return b;
+}
+const food1 = (id,more)=>({id,name:'Food '+id,Calories:100,date:day(1),meal:'Lunch',...more}), done1 = id=>({id,plan:null,day:null,date:day(1),at:5,name:'Push',dur:60,ex:[{x:'Pullups',sets:[{r:8}]}]});
+const names = food => food.log.map(e=>e.id).sort().join();
+const home1 = [{id:'o.day',x:0,w:4,h:2}], home2 = [...home1,{id:'o.week',x:0,w:4,h:1}];
+let hubs = 0;
+async function app(start={},work) {
+  const hub = makeHub(); hub.name = 'page'+(++hubs)+'-'; const b = browser(hub); b.hub = hub;
+  b.disk.set('graphite.food.v1',JSON.stringify({...blankFood(),log:[food1('a'),food1('b')],...start})); b.disk.set('graphite.workout.v1',JSON.stringify(validWorkout({...blankWorkout(),log:[done1('w1')],...work})));
+  await b.open(); return b;
+}
+
+for (const spare of [0,30,45,60,100,150,240,400]) test('storage is full, '+spare+' characters left: what already reached the server is not deleted at the next start',async()=>{
+  const b = await app({home:home1});
+  try {
+    assert.equal(names(b.hub.food()),'a,b'); assert.equal(b.hub.work().log.length,1); b.fill(spare);
+    const long = 'x'.repeat(100);
+    b.now(()=>{ const f = b.app.currentFood(); b.app.setFood({...f,log:[...f.log,food1('c',{name:long+long+long+long}),food1('d')]}); });
+    await b.wait(60); b.now(()=>{ const {home,...rest} = b.app.currentFood(); b.app.setFood({...rest,home:home2}); });
+    b.now(()=>b.work.change(S=>{ S.log.push(done1('w2')); S.log.at(-1).name = long.slice(0,80); S.log.at(-1).ex.push(...Array(20).fill({x:'Pullups',sets:[{r:8}]})); }));
+    await b.wait();
+    const all = async when=>{ assert.equal(names(b.hub.food()),'a,b,c,d,far',when); assert.deepEqual(b.hub.food().home,home2,when); assert.deepEqual(b.hub.work().log.map(l=>l.id).sort(),['far','w1','w2'],when);
+      assert.equal(names(b.app.currentFood()),'a,b,c,d,far',when); assert.equal(b.work.liveWorkout().log.length,3,when); };
+    // Something from another device has no room here either. That must not delete it there.
+    b.hub.setFood({...b.hub.food(),log:[...b.hub.food().log,food1('far',{name:long+long+long+long+long})]}); b.hub.setWork(w=>w.log.push({...done1('far'),name:long.slice(0,80)})); await b.wait(); await all('before');
+    await b.open(); await all('still full'); await b.open(); await all('again'); b.empty(); await b.open(); await all('room again');
+    assert.equal(names(b.saved()),'a,b,c,d,far');
+  } finally { b.close(); }
+});
+
+test('storage is full: a change made before that without a server is still the newest one at the next start',async()=>{
+  const b = await app();
+  try {
+    b.down = true; b.now(()=>{ const f = b.app.currentFood(); b.app.setFood({...f,log:[food1('a',{Calories:555})]}); }); await b.wait();
+    b.fill(60); b.now(()=>{ const f = b.app.currentFood(); assert.equal(b.app.setFood({...f,log:[...f.log,food1('c',{name:'x'.repeat(300)})]}),false); }); await b.wait();
+    b.down = false; await b.open(); assert.equal(names(b.hub.food()),'a'); assert.equal(b.hub.food().log[0].Calories,555);
+  } finally { b.close(); }
+});
+
+test('a change from elsewhere does not hold back the changes that still have to be sent',async()=>{
+  const b = await app({home:home1});
+  try {
+    b.down = true; b.now(()=>{ const f = b.app.currentFood(); b.app.setFood({...f,log:[...f.log,food1('soup')],home:home2}); }); await b.wait();
+    b.hub.setFood({...b.hub.food(),log:[...b.hub.food().log,food1('salad')]}); await b.wait(); assert.equal(names(b.app.currentFood()),'a,b,salad,soup'); assert.equal(names(b.hub.food()),'a,b,salad');
+    b.down = false; await b.wait(1500); assert.equal(names(b.hub.food()),'a,b,salad,soup'); assert.deepEqual(b.hub.food().home,home2);
+  } finally { b.close(); }
+});
+
+test('an unreadable entry in a log too long to copy costs only itself, and is set aside',async()=>{
+  const many = Array.from({length:3000},(_,i)=>food1('n'+i,{name:'y'.repeat(900)})), b = await app();
+  try {
+    b.down = b.unseen = true; const text = JSON.stringify({...blankFood(),log:[...many,{id:'bad',Calories:7}],home:home1}); assert.ok(text.length>2.7e6);
+    b.disk.clear(); b.disk.set('graphite.food.v1',text); await b.open(); assert.equal(b.app.currentFood().log.length,3000);
+    b.now(()=>b.app.setFood({...b.app.currentFood(),home:home2})); assert.equal(b.saved().log.length,3000); assert.deepEqual(b.saved().home,home2);
+    assert.deepEqual(JSON.parse(b.disk.get('graphite.food.v1.damaged')).log,[{id:'bad',Calories:7}]);
+    // No room even for that: what can be read is shown, and the next save keeps it.
+    b.disk.clear(); b.disk.set('graphite.food.v1',text); b.fill(0); await b.open(); assert.equal(b.app.currentFood().temporary,true); assert.equal(b.app.currentFood().log.length,3000); assert.equal(b.disk.get('graphite.food.v1'),text);
+    b.now(()=>b.app.setFood({...b.app.currentFood(),home:[]})); assert.equal(b.saved().log.length,3000);
+    // Nothing in it can be read at all: the original is moved aside whole before anything new is saved.
+    b.empty(); b.disk.clear(); b.disk.set('graphite.food.v1',text.slice(0,-9)); await b.open(); b.now(()=>b.app.setFood({...b.app.currentFood(),home:home1}));
+    assert.equal(b.disk.get('graphite.food.v1.damaged'),text.slice(0,-9)); assert.deepEqual(b.saved().home,home1);
+  } finally { b.close(); }
+});
+
+test('a window still running the version from before Home does not wipe Home',async()=>{
+  const b = await app({home:home1});
+  try {
+    // It saves a food without Home, and its notes and its message to the server say that Home was deleted.
+    const {home,...rest} = b.saved(); b.disk.set('graphite.food.v1',JSON.stringify({...rest,log:[...rest.log,food1('old')]})); await b.other();
+    assert.deepEqual(b.app.currentFood().home,home1); assert.deepEqual(b.saved().home,home1); assert.equal(names(b.hub.food()),'a,b,old');
+    b.hub.store.merge([['state/home',{r:[['set/home',1,time+1e9,1,null]]}]]); await b.wait(); assert.deepEqual(b.hub.food().home,home1); assert.deepEqual(b.app.currentFood().home,home1);
+    assert.deepEqual(b.hub.store.since(0)['state/home'].r[0][4],home1);
+    // Closed, and only the old version used in the meantime.
+    const {home:gone,...left} = b.saved(); b.disk.set('graphite.food.v1',JSON.stringify(left)); await b.open(); assert.deepEqual(b.hub.food().home,home1); assert.deepEqual(b.app.currentFood().home,home1);
+    // Really emptied: that is kept everywhere.
+    b.now(()=>{ const {home,...rest} = b.app.currentFood(); b.app.setFood(rest); }); await b.wait(); await b.open(); assert.deepEqual(b.hub.food().home,[]); assert.deepEqual(b.app.currentFood().home,[]);
+  } finally { b.close(); }
+});
+
+test('two windows changed the workouts: what this one changed goes on top of what the other one saved',()=>{
+  const run = more=>({start:7,name:'Push Workout',i:0,ex:[{id:'e1',x:'Pullups',sets:[{r:8},{r:8}]}],...more}), text = more=>JSON.stringify(validWorkout({...blankWorkout(),log:[done1('w1'),done1('w2')],run:run(),...more}));
+  const rest = {until:5000,total:60,from:null,j:0}, ticked = run({ex:[{id:'e1',x:'Pullups',sets:[{r:8,done:true},{r:8}]}],rest});
+  const both = JSON.parse(joinWorkouts(text(),text({log:[done1('w1')],run:ticked,favs:['Pullups']}),text({log:[done1('w1'),done1('w2'),done1('far')],goals:{Pullups:20}})));
+  assert.deepEqual(both.log.map(l=>l.id),['w1','far']); assert.equal(both.run.ex[0].sets[0].done,true); assert.deepEqual(both.run.rest,rest); assert.deepEqual(both.favs,['Pullups']); assert.deepEqual(both.goals,{Pullups:20});
+  // Only the rest timer moved here: the set ticked in the other window stays.
+  assert.equal(JSON.parse(joinWorkouts(text(),text({run:run({rest})}),text({run:ticked}))).run.ex[0].sets[0].done,true);
+  // Ended here while the other window still shows it running.
+  const ended = JSON.parse(joinWorkouts(text(),text({run:null,log:[done1('w1'),done1('w2'),done1(runId(7))]}),text({log:[done1('w1'),done1('w2'),done1('far')]})));
+  assert.equal(ended.run,null); assert.deepEqual(ended.log.map(l=>l.id).sort(),['far','w1','w2','w7']);
+  assert.equal(joinWorkouts(text(),text(),text()),text()); assert.equal(JSON.parse(joinWorkouts(null,text(),text({log:[done1('far')]}))).log.length,3);
+});
+
+test('a page of the workout tab is open while another window saves a workout from the phone: the next set does not delete it',async()=>{
+  const b = await app();
+  try {
+    b.now(()=>b.work.pageOpen(true));
+    // The other window took the workout in, and wrote it down with its notes. It also renamed one, and was closed before that was sent.
+    b.hub.setWork(w=>w.log.push(done1('far'))); await b.wait(); const mine = JSON.parse(b.disk.get('graphite.workout.v1')); assert.equal(mine.log.length,1);
+    const notes = JSON.parse(b.disk.get('graphite.workout.v1.sync')), row = b.hub.store.since(0)['workouts/2026/days/'+day(1)].r.find(r=>r[0].endsWith('/far'));
+    notes.m[row[0]] = [row[1],row[2],row[3],'x']; b.disk.set('graphite.workout.v1.sync',JSON.stringify(notes)); b.disk.set('graphite.workout.v1.sync.open','other');
+    b.disk.set('graphite.workout.v1',JSON.stringify({...mine,log:[{...mine.log[0],name:'Renamed'},done1('far')]})); await b.other('graphite.workout.v1');
+    b.now(()=>b.work.change(S=>{ S.run = {start:7,name:'Push Workout',i:0,ex:[{id:'e1',x:'Pullups',sets:[{r:8,done:true}]}]}; })); await b.wait();
+    const all = when=>{ for (const w of [JSON.parse(b.disk.get('graphite.workout.v1')),b.hub.work()]) { assert.deepEqual(w.log.map(l=>l.id).sort(),['far','w1'],when); assert.equal(w.run?.start,7,when); assert.equal(w.log.find(l=>l.id==='w1').name,'Renamed',when); } };
+    all('page open'); b.now(()=>b.work.pageOpen(false)); await b.wait(); all('page closed'); assert.equal(b.work.liveWorkout().log.length,2); await b.open(); all('opened again');
+  } finally { b.close(); }
+});
+
+test('storage is full and another window saves: what did not fit but reached the server is not deleted, whenever that happens',async()=>{
+  const b = await app();
+  try {
+    for (const gap of [150,158,164,170,175,180]) {
+      const id = 'big'+gap; b.empty(); await b.open(); const before = b.disk.get('graphite.food.v1'); b.fill(20);
+      b.now(()=>{ const f = b.app.currentFood(); assert.equal(b.app.setFood({...f,log:[...f.log,food1(id,{name:'x'.repeat(3000)})]}),false); }); await b.wait(gap);
+      b.disk.set('graphite.food.v1',before); await b.other(); assert.ok(names(b.hub.food()).includes(id),id);
+    }
+  } finally { b.close(); }
+});
+
+test('storage has no room for all the notes: changes made without the server still win at the next start',async()=>{
+  const many = Array.from({length:300},(_,i)=>food1('n'+i)), b = await app({log:many,home:home1});
+  try {
+    b.down = true; b.fill(400); b.now(()=>{ const f = b.app.currentFood(); assert.equal(b.app.setFood({...f,log:[...f.log,food1('new',{name:'x'.repeat(2000)})]}),true); }); await b.wait();
+    assert.equal(JSON.parse(b.disk.get('graphite.food.v1.sync')).v,2);
+    // Closed the moment after the change.
+    b.now(()=>{ const f = b.app.currentFood(); assert.equal(b.app.setFood({...f,log:f.log.filter(e=>e.id!=='n7').map(e=>e.id==='n8'?{...e,Calories:555}:e),home:home2}),true); }); await b.wait(5);
+    b.down = false; await b.open();
+    for (const f of [b.saved(),b.hub.food()]) { assert.equal(f.log.length,300); assert.ok(!f.log.some(e=>e.id==='n7')); assert.equal(f.log.find(e=>e.id==='n8').Calories,555); assert.deepEqual(f.home,home2); }
+  } finally { b.close(); }
+});
+
+test('a setting put back by one device does not win over a newer one on another',()=>{
+  const book = home=>{ const m = new Map(), b = makeBook({metaKey:'x',storage:{getItem:k=>m.get(k)??null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)},immutable:true,...foodParts}); b.boot({...blankFood()},false); b.commit({...blankFood(),home}); return b; };
+  const row = b=>[['set/home',b.records().get('set/home')]], old = book(home1), late = book(home2), late0 = late.records().get('set/home'); late0.t = old.records().get('set/home').t+1000;
+  const gone = {g:1,t:late0.t+5000,n:0,v:null,h:''}; assert.deepEqual(old.merge([['set/home',gone]],{...blankFood(),home:home1}).state.home,home1);
+  assert.deepEqual(late.merge(row(old),{...blankFood(),home:home2}).state.home,home2); assert.deepEqual(old.merge(row(late),{...blankFood(),home:home1}).state.home,home2);
+});
+
+test('an unreadable workout costs only itself, and the original is set aside',()=>{
+  const key = 'graphite.workout.v1', good = {...blankWorkout(),log:[done1('w1'),done1('w3')],goals:{Pullups:20},notes:{Pullups:[{id:'n1',d:day(1),t:'Slow'}]}}, bad = {...done1('w2'),date:'2026-13-45'};
+  const text = JSON.stringify({...good,log:[good.log[0],bad,good.log[1]],notes:{Pullups:[...good.notes.Pullups,{id:'n2',d:'?',t:''}]}});
+  const read = (raw,spare)=>{ const disk = new Map([[key,raw],[key+'.sync','notes']]), used = ()=>[...disk].reduce((n,[k,v])=>n+k.length+v.length,0), limit = used()+spare;
+    globalThis.localStorage = {getItem:k=>disk.get(k)??null,removeItem:k=>disk.delete(k),setItem(k,v) { if (used()+v.length+(disk.has(k)?-disk.get(k).length:k.length)>limit) throw Error('full'); disk.set(k,v); }};
+    try { return {disk,S:readWorkout()}; } finally { delete globalThis.localStorage; } };
+  for (const spare of [1e6,400,0]) { const {disk,S} = read(text,spare); assert.deepEqual(S,validWorkout(good),String(spare)); assert.equal(disk.has(key+'.sync'),false);
+    if (spare===1e6) assert.equal(disk.get(key+'.damaged'),text); if (spare===400) assert.deepEqual(JSON.parse(disk.get(key+'.damaged')).log,[bad]); if (!spare) assert.equal(disk.get(key),text); }
+  const cut = text.slice(0,-9), {disk,S} = read(cut,0); assert.deepEqual(S,blankWorkout()); assert.equal(disk.get(key+'.damaged') ?? disk.get(key),cut);
 });

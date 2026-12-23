@@ -102,3 +102,13 @@ test('slider settings are off by default, keep valid steps, and an older backup 
   try { assert.deepEqual(readData().preferences,{...on.preferences,gramStep:1}); }
   finally { delete globalThis.localStorage; }
 });
+
+test('the Autoplay button is hidden and the theme is Graphite unless changed, and older data gets both',()=>{
+  assert.equal(defaultPreferences.autoplay,false);
+  assert.equal(defaultPreferences.theme,'Graphite');
+  const on={...data,preferences:{...data.preferences,autoplay:true}};
+  assert.deepEqual(readBackup(makeBackup(on)),on);
+  assert.deepEqual(preferencesFor({autoplay:'yes',theme:'Other'}),defaultPreferences);
+  const {autoplay,theme,...older}=data.preferences;
+  assert.deepEqual(readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:older})),data);
+});

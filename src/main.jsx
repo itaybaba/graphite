@@ -5,7 +5,9 @@ import {CircleDashed, Dumbbell, House, Plus, Check} from 'lucide-react';
 import {dateKey, currentMeal, totals, nutrients, portionOf, undoChange} from './log.js';
 import {applyUpdate, currentFood, emptyHere, loadWorkout, setFood, startLater, useBackup, useFood, useUpdate, workoutEngine, workoutRunning} from './vault.js';
 import {native} from './native.js';
-import {Food, Home, Soon, Header} from './pages.jsx';
+import {Food, Soon, Header} from './pages.jsx';
+import {Home} from './home/Home.jsx';
+import {byId} from './home/catalog.js';
 import {Workout} from './workout/Workout.jsx';
 import {Utensils} from './art.jsx';
 import {MicroEditor} from './micros.jsx';
@@ -66,17 +68,23 @@ function App() {
   const [sheet,setSheet] = useState(null);
   const [toast,setToast] = useState(null);
   const [today,setToday] = useState(dateKey);
+  const [designing,design] = useState(false);
+  // The browser's Forward button can open Settings from anywhere.
+  useLayoutEffect(()=>{ if (settings.screen) design(false); },[settings.screen]);
   const content = useRef(null);
   const Page = pages[tab];
   const items = data.log.filter(item=>item.date===date);
   const sums = totals(items);
   useLayoutEffect(()=>{content.current.scrollTo(0,0);},[tab,date]);
   useLayoutEffect(()=>{
-    document.title = 'Graphite · '+(settings.screen?'Settings':tab);
+    document.title = 'Graphite '+APP_VERSION+' · '+(settings.screen?'Settings':tab);
   },[tab,settings.screen]);
   useLayoutEffect(()=>{
     document.documentElement.classList.toggle('reduce-motion',preferences.reduceMotion);
-  },[preferences.reduceMotion]);
+    // The Workout tab reads this one when it is shown.
+    document.documentElement.classList.toggle('autoplay',preferences.autoplay);
+    document.documentElement.dataset.theme = preferences.theme.toLowerCase();
+  },[preferences.reduceMotion,preferences.autoplay,preferences.theme]);
   useEffect(()=>{
     if(!toast) return;
     const timer = setTimeout(()=>setToast(null),toast.undo?5500:2100);
@@ -118,12 +126,12 @@ function App() {
   const update = useUpdate();
   useEffect(()=>{
     if (!update) return;
-    const quiet = ()=>!sheet && !settings.screen && !workoutRunning() && (workoutEngine()?.workoutIdle() ?? true);
+    const quiet = ()=>!sheet && !settings.screen && !designing && !workoutRunning() && (workoutEngine()?.workoutIdle() ?? true);
     if (performance.now()<5000 && quiet()) return applyUpdate();
     const away = ()=>{ if (document.visibilityState==='hidden' && quiet()) applyUpdate(); };
     document.addEventListener('visibilitychange',away);
     return ()=>document.removeEventListener('visibilitychange',away);
-  },[update,sheet,settings.screen]);
+  },[update,sheet,settings.screen,designing]);
   const committed = useRef(-1e9);
   function open(kind,props={}) {
     // The rest of a double tap on Add lands on whatever was under the sheet.
@@ -136,7 +144,7 @@ function App() {
     setToast(null);
     setDate(day);
   }
-  // Home always shows today. It has no way to pick another day.
+  // Home has no way to pick a day, so Quick Add there logs to today.
   function go(page,day=date) {
     setToast(null); setDate(page==='Home'?dateKey():day); setTab(page); close(); content.current.scrollTo(0,0);
   }
@@ -150,7 +158,8 @@ function App() {
     const previous = currentFood();
     if (previous.temporary) return false;
     if (workout && !workoutEngine()) return false;
-    if (!setFood(food) || (workout && !workoutEngine().replaceWorkout(workout))) { setFood(previous); return false; }
+    // A backup without a Home screen leaves the one here as it is.
+    if (!setFood({...(previous.home?{home:previous.home}:{}),...food}) || (workout && !workoutEngine().replaceWorkout(workout))) { setFood(previous); return false; }
     setToast({message:'Backup restored'});
     return true;
   }
@@ -190,15 +199,15 @@ function App() {
     : update && <div role="status" className="warning quiet update"><span>A new version of Graphite is ready.</span><button onClick={()=>applyUpdate(true)}>Update</button></div>;
   return <>
     <main ref={content} className="app" hidden={!!settings.screen}>
-      <Header tab={tab} date={date} log={data.log} select={select} open={open}
+      <Header tab={tab} date={date} log={data.log} select={select} open={open} design={tab==='Home' && data.home?.some(item=>byId.has(item.id)) && !designing?()=>{setToast(null);design(true);}:undefined}
         settings={()=>{setToast(null);loadWorkout();settings.visit('settings');}}/>
       {warning}
       <div key={tab} className="page">
-        <Page key={tab==='Food'?date:tab} {...data} items={items} sums={sums} date={date} select={select} open={open} go={go} scroller={content} feedback={inline?feedback:null}/>
+        <Page key={tab==='Food'?date:tab} {...data} items={items} sums={sums} date={date} select={select} open={open} go={go} designing={designing} design={design} scroller={content} feedback={inline?feedback:null}/>
       </div>
     </main>
     {settings.screen ? <SettingsPage {...settings} data={data} backup={backup} save={saveSettings} restore={restoreBackup} warning={warning}/> :
-      <Dock tab={tab} open={open} go={go}/>}
+      !designing && <Dock tab={tab} open={open} go={go}/>}
     {!inline && feedback}
     {sheet && !settings.screen && <Sheet kind={sheet.kind} date={date} close={close} units={preferences.units}>
       {sheet.kind==='date'?<Calendar date={date} log={data.log} weekStart={preferences.weekStart} choose={d=>go(tab,d)}/>:
@@ -209,12 +218,14 @@ function App() {
     </Sheet>}
   </>;
 }
-// The second half of a double tap on End Workout lands on the dock that comes back in its place.
+// The second half of a double tap on End Workout lands on the dock that comes back in its place. The same goes for the
+// buttons that open and close designing Home and its gallery.
+const changes = ['.workout-host','.design-bar','.home-blank'];
 let tap = {time:-1e9};
 document.addEventListener('click',e=>{
   const last = tap;
-  tap = {time:performance.now(),x:e.clientX,y:e.clientY,workout:!!e.target.closest?.('.workout-host')};
-  if (last.workout && !tap.workout && tap.time-last.time<400 && Math.hypot(tap.x-last.x,tap.y-last.y)<40) {
+  tap = {time:performance.now(),x:e.clientX,y:e.clientY,on:changes.find(name=>e.target.closest?.(name))};
+  if (last.on && tap.on!==last.on && tap.time-last.time<400 && Math.hypot(tap.x-last.x,tap.y-last.y)<40) {
     e.preventDefault();
     e.stopImmediatePropagation();
   }

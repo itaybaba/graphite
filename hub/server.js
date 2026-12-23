@@ -17,7 +17,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { makeHub } from './core.js';
 import { instructions, tools } from './tools.js';
 
-export const VERSION = '0.2.0', PORT = 4190;
+export const VERSION = '0.2.8', PORT = 4190;
 const here = dirname(fileURLToPath(import.meta.url));
 const LOOP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const ownAddresses = () => Object.values(networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address);
@@ -58,7 +58,7 @@ export async function startServer({ port = PORT, dataDir = join(homedir(), 'Grap
   // ---------- MCP ----------
   const ctx = { food: hub.food, work: hub.work, setFood: hub.setFood, setWork: hub.setWork, backup(name, text) { const dir = join(dataDir, 'backups'); mkdirSync(dir, { recursive: true }); const f = join(dir, name); writeFileSync(f, text); return f; } };
   async function call(tool, args) {
-    try { await hub.ready(); const out = tool.run(ctx, args || {}); if (tool.kind !== 'read') await hub.settle(); return { content: [{ type: 'text', text: JSON.stringify(out) }] }; }
+    try { await hub.ready(); const out = tool.run(ctx, args || {}), warning = tool.kind === 'read' ? '' : await hub.settle(); return { content: [{ type: 'text', text: JSON.stringify(warning ? { ...out, warning } : out) }] }; }
     catch (e) { if (!e.told) log(e.stack || String(e)); return { isError: true, content: [{ type: 'text', text: e.told ? e.message : `Graphite could not do that (${e.message}).` }] }; }
   }
   // Each request stands alone: no sessions to lose when the server or the assistant restarts.
@@ -96,7 +96,7 @@ export async function startServer({ port = PORT, dataDir = join(homedir(), 'Grap
       if (path === '/api/sync' && req.method === 'POST') {
         if (!/application\/json/i.test(req.headers['content-type'] || '')) return json(res, 415, { error: 'Send JSON.' });
         const body = await read(req); if (!Array.isArray(body?.docs)) return json(res, 400, { error: 'docs is missing.' });
-        hub.store.merge(body.docs.filter(d => Array.isArray(d) && d.length === 2)); hub.store.save();
+        hub.store.merge(body.docs.filter(d => Array.isArray(d) && d.length === 2)); await hub.store.saved();
         return json(res, 200, { rev: hub.store.rev });
       }
       if (path === '/mcp') {
@@ -104,7 +104,7 @@ export async function startServer({ port = PORT, dataDir = join(homedir(), 'Grap
         return await mcp(req, res, await read(req, 8 << 20));
       }
       json(res, 404, { error: 'Not found.' });
-    } catch (e) { if (!e.code) log(e.stack || String(e)); if (!res.headersSent) json(res, e.code || 500, { error: e.code ? e.message : 'Something went wrong in the Graphite server.' }); else res.end(); }
+    } catch (e) { const known = Number.isInteger(e.code); if (!known) log(e.stack || String(e)); if (!res.headersSent) json(res, known ? e.code : 500, { error: known ? e.message : 'Something went wrong in the Graphite server.' }); else res.end(); }
   });
   server.keepAliveTimeout = 65000;
   await new Promise((ok, no) => { server.once('error', no); server.listen(port, lan ? '0.0.0.0' : '127.0.0.1', ok); });

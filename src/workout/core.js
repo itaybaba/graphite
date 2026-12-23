@@ -2,8 +2,8 @@
 import css from './workout.css';
 import { library } from './library.js';
 import { search } from './search.js';
-import { readWorkout, GOALS, LEVELS, MUS, EQUIP, PATTERNS, RT } from './store.js';
-export { GOALS, LEVELS, MUS, EQUIP, PATTERNS, RT, search };
+import { readWorkout, GOALS, LEVELS, MUS, GROUPS, EQUIP, PATTERNS, RT } from './store.js';
+export { GROUPS, GOALS, LEVELS, MUS, EQUIP, PATTERNS, RT, search };
 
 // ---------- the page ----------
 // One lasting element with its own shadow root. Styles, ids and listeners stay inside it, and wrap takes the place of <body>.
@@ -37,7 +37,6 @@ let steps = null; const stepsOf = i => (steps ??= JSON.parse(document.getElement
 export const LIB = library(stepsOf), BYID = new Map(LIB.map(e => [e.id, e]));
 export const inUse = () => new Set([...S.favs, ...S.log.flatMap(l => l.ex.map(e => e.x)), ...S.plans.flatMap(p => p.days.flatMap(d => d.ex.map(e => e.x))), ...(S.run?.ex || []).map(e => e.x)]);
 export const ex = id => BYID.get(id) || S.custom.find(c => c.id === id) || { id, name: 'Deleted exercise', eq: 'Other', p: [], s: [], pt: 'Isolation', rt: 'wr', how: [], gone: true };
-export const GROUPS = [['Back', ['lats', 'traps', 'rotatorcuff', 'lowerback', 'neck']], ['Chest', ['chest']], ['Shoulders', ['shoulders', 'reardelts']], ['Triceps', ['triceps']], ['Biceps', ['biceps']], ['Abs', ['abs', 'obliques']], ['Forearms', ['forearms']], ['Glutes', ['glutes', 'abductors']], ['Upper Leg', ['quads', 'hamstrings', 'adductors']], ['Lower Leg', ['calves', 'shins']]];
 export const groupOf = m => GROUPS.find(g => g[1].includes(m))?.[0] || '';
 export const COLS = { wr: [['w', 'Kg', 'kg'], ['r', 'Reps', 'reps']], r: [['r', 'Reps', 'reps']], rd: [['r', 'Reps', 'reps'], ['s', 'Sec', 'sec']], d: [['s', 'Sec', 'sec']], c: [['m', 'Min', 'min'], ['km', 'Km', 'km'], ['kc', 'Kcal', 'kcal']] };
 export const TYPES = { N: 'Working', W: 'Warm-up', D: 'Drop', F: 'Failure' };

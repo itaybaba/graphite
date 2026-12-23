@@ -1,5 +1,6 @@
 import {changedMicroGoals, microKeys, microRound, microSet, validMicroGoal} from './nutrients.js';
 import {validWorkout} from './workout/store.js';
+import {validHome} from './home/layout.js';
 import {store} from './native.js';
 
 export const meals = ['Breakfast', 'Lunch', 'Dinner', 'Snacks'];
@@ -13,6 +14,7 @@ export const choices = {
   meal: ['Automatic',...meals],
   units: ['Amount','US %DV'],
   startPage: ['Home','Food','Workout'],
+  theme: ['Graphite'],
   // Slider steps, in kcal and in grams.
   calorieStep: [5,10,25,50],
   gramStep: [1,5,10]
@@ -20,10 +22,10 @@ export const choices = {
 export const defaultPreferences = {
   ring:'Remaining', weekStart:'Monday', meal:'Automatic', units:'Amount',
   showRecent:true, startPage:'Food', reduceMotion:false,
-  sliders:false, calorieStep:10, gramStep:1, wheelSound:true
+  sliders:false, calorieStep:10, gramStep:1, wheelSound:true, autoplay:false, theme:'Graphite'
 };
 // Settings added after the first backups were made. A backup without them has the defaults.
-const later = new Set(['sliders','calorieStep','gramStep','wheelSound']);
+const later = new Set(['sliders','calorieStep','gramStep','wheelSound','autoplay','theme']);
 // Weekly was a start page until the Workout tab took its place. Saved was one until its tab was removed.
 const oldPages = {Weekly:'Workout', Saved:defaultPreferences.startPage};
 const renamed = prefs=>oldPages[prefs?.startPage]?{...prefs,startPage:oldPages[prefs.startPage]}:prefs;
@@ -42,6 +44,24 @@ const plainNumber = new Intl.NumberFormat('en-US',{maximumFractionDigits:2});
 export const number = n => plainNumber.format(n);
 // 2170.14 × 4.75 comes out a hair under its true value in binary. Drop that error before rounding.
 export const round = n => Math.round(+(n*100).toPrecision(14))/100;
+// What a number field holds: a number, or a calculation like 10+10 or 3×12,5. × and ÷ go before + and −.
+// Anything unfinished or unclear is NaN, never a guess.
+const term = /^(\d+([.,]\d*)?|[.,]\d+)$/;
+export const isCalculation = text => /[\d.,\s][-+−*×x/÷]/i.test(String(text));
+export function calculate(text) {
+  const parts = String(text).replace(/\s+/g,'').split(/([-+−*×x/÷])/i);
+  if (!parts.every((part,i)=>i%2 || term.test(part))) return NaN;
+  const value = i=>Number(parts[i].replace(',','.'));
+  let sum = 0, product = value(0);
+  for (let i=1; i<parts.length; i+=2) {
+    const next = value(i+1), sign = parts[i];
+    if (/[*×x]/i.test(sign)) product *= next;
+    else if (/[/÷]/.test(sign)) product /= next;
+    else { sum += product; product = sign==='+'?next:-next; }
+  }
+  const total = sum+product;
+  return Number.isFinite(total)?round(total)+0:NaN;
+}
 const roundedAmount = (key,value)=>microSet.has(key)?microRound(value):round(value);
 export function portionOf(food,servings) {
   const base = food.perServing || food;
@@ -82,6 +102,8 @@ export function validEntry(item,logged=false) {
     && (!logged || (meals.includes(item.meal) && realDay(item.date)));
 }
 export const validGoals = goals => Object.keys(initialGoals).every(k=>Number.isFinite(goals?.[k]) && goals[k]>0);
+// The Home screen is only there once it was designed. An empty list is one that was emptied again.
+const homePart = home=>{ const list = validHome(home); return list.length || (Array.isArray(home) && !home.length)?{home:list}:{}; };
 function validateData(data) {
   const validFood = item=>item && typeof item.name==='string' && typeof item.id==='string'
     && Number.isFinite(item.Calories) && item.Calories>=0
@@ -90,9 +112,9 @@ function validateData(data) {
     || !Object.keys(initialGoals).every(k=>Number.isFinite(data.goals?.[k]) && data.goals[k]>0)
     || !data.log.every(item=>validFood(item)&&meals.includes(item.meal)&&typeof item.date==='string')
     || !data.saved.every(validFood)) throw Error('Invalid food log');
-  const {microGoals,...rest} = data;
+  const {microGoals,home,...rest} = data;
   const changed = changedMicroGoals(microGoals);
-  return {...rest, ...(Object.keys(changed).length?{microGoals:changed}:{}), preferences:preferencesFor(data.preferences)};
+  return {...rest, ...(Object.keys(changed).length?{microGoals:changed}:{}), ...homePart(home), preferences:preferencesFor(data.preferences)};
 }
 export function readData() {
   const blank = {log: [], saved: [], goals: initialGoals, preferences:defaultPreferences};
@@ -101,13 +123,21 @@ export function readData() {
   if (!raw) return blank;
   try { return validateData(JSON.parse(raw)); } catch {
     // One unreadable part must not cost the whole log. Keep a copy of the original and everything that is still good.
-    try { store.setItem(storageKey+'.damaged',raw); } catch { return {...blank, temporary: true}; }
-    let old = null;
+    const aside = text=>{ try { store.setItem(storageKey+'.damaged',text); return true; } catch { return false; } };
+    let kept = aside(raw), old = null;
     try { old = JSON.parse(raw); } catch { /* nothing readable in it */ }
     const good = (list,logged)=>Array.isArray(list)?list.filter(item=>validEntry(item,logged)):[];
-    const micro = changedMicroGoals(old?.microGoals);
-    return {log:good(old?.log,true), saved:good(old?.saved), goals:validGoals(old?.goals)?old.goals:initialGoals,
-      ...(Object.keys(micro).length?{microGoals:micro}:{}), preferences:preferencesFor(old?.preferences), repaired:true};
+    const micro = changedMicroGoals(old?.microGoals), log = good(old?.log,true), saved = good(old?.saved);
+    if (!kept && (log.length || saved.length)) {
+      // No room for a second copy of everything: only the entries that could not be read.
+      const bad = (list,ok)=>Array.isArray(list)?list.filter(item=>!ok.includes(item)):list;
+      kept = aside(JSON.stringify({...old,log:bad(old.log,log),saved:bad(old.saved,saved)}));
+    } else if (!kept) {
+      // Nothing in it can be read: the original itself moves aside.
+      try { store.removeItem(storageKey); kept = aside(raw); if (!kept) store.setItem(storageKey,raw); } catch { /* storage is gone */ }
+    }
+    return {log, saved, goals:validGoals(old?.goals)?old.goals:initialGoals,
+      ...(Object.keys(micro).length?{microGoals:micro}:{}), ...homePart(old?.home), preferences:preferencesFor(old?.preferences), ...(kept?{repaired:true}:{temporary:true})};
   }
 }
 // Undo takes back one change, and leaves alone anything that arrived since from another device.
@@ -122,13 +152,15 @@ export function undoChange(now,before,after) {
   return {...now, log:back('log'), saved:back('saved')};
 }
 
-export function makeBackup({log,saved,goals,microGoals,preferences},workout) {
-  return JSON.stringify({format:storageKey,log,saved,goals,microGoals,preferences,workout},null,2);
+export function makeBackup({log,saved,goals,microGoals,home,preferences},workout) {
+  return JSON.stringify({format:storageKey,log,saved,goals,microGoals,home,preferences,workout},null,2);
 }
 export function readBackup(text) {
-  const {format,log,saved,goals,microGoals,preferences,workout} = JSON.parse(text);
+  const {format,log,saved,goals,microGoals,home,preferences,workout} = JSON.parse(text);
   if (format!==storageKey) throw Error('Unknown backup format');
-  const data = validateData({log,saved,goals,microGoals,preferences});
+  const data = validateData({log,saved,goals,microGoals,home,preferences});
+  // One without widgets says nothing about Home.
+  if (!data.home?.length) delete data.home;
   const unique = items=>new Set(items.map(item=>item.id)).size===items.length;
   // Backups made before micronutrient targets have none, which means the Daily Values.
   const validTargets = microGoals===undefined || (microGoals && typeof microGoals==='object' && !Array.isArray(microGoals)

@@ -1,12 +1,12 @@
 import {useEffect, useId, useLayoutEffect, useMemo, useRef, useState} from 'react';
-import {Bookmark, ChevronDown, ChevronLeft, ChevronRight, Trash2, X, Plus, Minus} from 'lucide-react';
-import {meals, macros, nutrients, dateOf, dayName, relative, shift, dateKey, weekDates, number, round, portionOf, recentFoods} from './log.js';
+import {Bookmark, ChevronDown, ChevronLeft, ChevronRight, Delete, Trash2, X, Plus, Minus} from 'lucide-react';
+import {meals, macros, nutrients, dateOf, dayName, relative, shift, dateKey, weekDates, number, round, portionOf, recentFoods, calculate, isCalculation} from './log.js';
 import {MicroEditor, MicroLink, OpenMicroPanel} from './micros.jsx';
 import {SavedList} from './pages.jsx';
 
 const titles = {goals:'Daily goals', add:'Quick Add', edit:'Edit entry', date:'Choose date'};
 export function Sheet({kind,close,children,date,title=titles[kind],units}) {
-  const dialog = useRef(null);
+  const dialog = useRef(null), pressed = useRef(null);
   const [panel,setPanel] = useState(null);
   function back() {
     const trigger = panel.trigger;
@@ -22,7 +22,14 @@ export function Sheet({kind,close,children,date,title=titles[kind],units}) {
     return ()=>node.close();
   },[]);
   return <dialog ref={dialog} aria-labelledby={panel||kind==='micros'?'micro-title':'sheet-title'}
-    onCancel={e=>{e.preventDefault();dismiss();}} onClick={e=>{if(e.target===dialog.current)dismiss();}}>
+    onCancel={e=>{
+      e.preventDefault();
+      // Back closes the number keyboard first, as it does with the phone's.
+      const field = document.activeElement;
+      if (field?.dataset.pad!=null) field.blur(); else dismiss();
+    }} onPointerDown={e=>{pressed.current = e.target;}}
+    // A press that began in the sheet, such as selecting text, may end outside of it.
+    onClick={e=>{if(e.target===dialog.current && pressed.current===dialog.current)dismiss();}}>
     <OpenMicroPanel.Provider value={setPanel}>
       <div className="sheet" hidden={!!panel}>
         {kind!=='micros' && <div className="sheet-head"><h2 id="sheet-title">{title}</h2>
@@ -31,7 +38,7 @@ export function Sheet({kind,close,children,date,title=titles[kind],units}) {
         </div>}
         {children}
       </div>
-      {panel && <div className="sheet">
+      {panel && <div className="sheet panel">
         <MicroEditor values={panel.values} perServing={panel.perServing} onCancel={back} units={units}
           onDone={next=>{panel.commit(next);back();}}/>
       </div>}
@@ -70,19 +77,44 @@ export function Calendar({date,choose,log,weekStart}) {
 }
 
 const numericPattern = '([0-9]{1,5}([.,][0-9]{0,2})?|[.,][0-9]{1,2})';
-const parse = value=>Number(String(value).replace(',','.'));
+const parse = value=>isCalculation(value)?calculate(value):Number(String(value).replace(',','.'));
 const asNumbers = (values,keys)=>Object.fromEntries(keys.filter(k=>values[k]!=='' && values[k]!=null)
   .map(k=>[k,parse(values[k])]));
-const focusValue = e=>e.target.select();
+// The value is selected as a whole, so typing replaces it. An unfinished calculation is continued.
+const focusValue = ({target})=>{
+  if (/[-+−*×x/÷]\s*$/i.test(target.value)) target.setSelectionRange(target.value.length,target.value.length);
+  else target.select();
+};
+const goalPattern = '[1-9][0-9]{0,4}';
+const fits = (text,pattern)=>new RegExp('^(?:'+pattern+')$').test(text);
+// Why a value cannot be used, or '' when it can. A calculation counts by its result.
+function problem(name,value,goal) {
+  const text = String(value??'').trim(), field = name.toLowerCase();
+  if (value==null || value==='' || fits(text,goal?goalPattern:numericPattern)) return '';
+  const sum = isCalculation(text)?calculate(text):null;
+  if (Number.isNaN(sum)) return 'Finish the calculation for '+field+'.';
+  if (sum!==null && fits(String(sum),goal?goalPattern:numericPattern)) return '';
+  if (goal) return 'Use a whole number from 1 to 99,999 for '+field+'.';
+  if (sum<0 || text.startsWith('-')) return 'Enter zero or more for '+field+'.';
+  return 'Enter up to five digits and two decimal places for '+field+'.';
+}
 
 function Amount({name,values,set,required=false,goal=false,first=false}) {
   const unit = name==='Calories'?'kcal':'g';
+  const input = useRef(null);
+  const value = values[name]??'';
+  useLayoutEffect(()=>{ input.current.setCustomValidity(problem(name,value,goal)); });
+  // Leaving the field puts the result in it.
+  function settle() {
+    if (isCalculation(value) && !problem(name,value,goal)) set(now=>({...now,[name]:String(calculate(value))}));
+  }
   return <label className={'field '+name}>
     <span>{macros.includes(name) && <i/>}{name}</span>
     <span className="input">
-      <input type="text" name={name} aria-label={name+' ('+unit+')'} inputMode={goal?'numeric':'decimal'} required={required}
-        value={values[name]??''} autoComplete="off" placeholder={required?'0':'—'} data-start={first?'':undefined}
-        enterKeyHint={first?'done':'next'} onFocus={focusValue} pattern={goal?'[1-9][0-9]{0,4}':numericPattern}
+      <input type="text" name={name} aria-label={name+' ('+unit+')'} inputMode={goal?'numeric':ownKeyboard?'none':'decimal'} required={required}
+        ref={input} data-pad={goal?undefined:''} onBlur={settle}
+        value={value} autoComplete="off" placeholder={required?'0':'—'} data-start={first?'':undefined}
+        enterKeyHint={first?'done':'next'} onFocus={focusValue}
         onChange={e=>set({...values,[name]:e.target.value})}/>
       <small>{unit}</small>
     </span>
@@ -289,16 +321,76 @@ function ActionRow({error,submitText,remove,total}) {
   </div>;
 }
 
+// The app's own number keyboard for calories and macros. It slides up from the bottom of the screen in place of the
+// phone's, over everything, and the sheet moves up to stand on it. A computer has real keys and never
+// shows it, and an old browser that cannot show it uses the phone's.
+const ownKeyboard = typeof HTMLElement!=='undefined' && 'showPopover' in HTMLElement.prototype && matchMedia('(pointer:coarse)').matches;
+const padKeys = ['1','2','3','back','4','5','6','+','7','8','9','−','.','0','next'];
+const padNames = {'+':'Plus', '−':'Minus', '.':'Decimal point', back:'Delete digit'};
+function Keyboard() {
+  const pad = useRef(null);
+  const [field,setField] = useState(null);
+  useLayoutEffect(()=>{
+    const form = pad.current.closest('form');
+    let timer = 0, down = false;
+    const look = ()=>{
+      const now = document.activeElement;
+      const next = form.contains(now) && now.dataset.pad!=null ? now : null;
+      if (next || !down) setField(next);
+    };
+    // The keyboard moves the sheet, so it comes and goes only after the tap that moved the focus has landed.
+    const later = ()=>{ clearTimeout(timer); timer = setTimeout(look,60); };
+    const press = ()=>{ down = true; }, lift = ()=>{ down = false; later(); };
+    const events = [[form,'focusin',later],[form,'focusout',later],[window,'pointerdown',press],[window,'pointerup',lift],[window,'pointercancel',lift]];
+    events.forEach(([on,name,run])=>on.addEventListener(name,run,true));
+    look();
+    return ()=>{ clearTimeout(timer); events.forEach(([on,name,run])=>on.removeEventListener(name,run,true)); };
+  },[]);
+  const shown = !!field;
+  useLayoutEffect(()=>{
+    if (!shown) return;
+    const keys = pad.current, sheet = keys.closest('dialog');
+    keys.showPopover();
+    sheet.style.setProperty('--keys',innerHeight-keys.offsetTop+'px');
+    return ()=>{ sheet.style.removeProperty('--keys'); if (keys.isConnected) keys.hidePopover(); };
+  },[shown]);
+  useLayoutEffect(()=>{ field?.scrollIntoView({block:'nearest'}); },[field]);
+  const after = input=>{ const all = [...input.form.querySelectorAll('[data-pad]')]; return all[all.indexOf(input)+1]; };
+  function press(key) {
+    // The field in use right now: after a quick Next it is already another one than the last drawn.
+    const field = document.activeElement;
+    if (field?.dataset.pad==null) return;
+    if (key==='next') { const next = after(field); if (next) next.focus(); else field.blur(); return; }
+    const {value} = field;
+    let start = field.selectionStart, end = field.selectionEnd;
+    const sign = key==='+' || key==='−';
+    // The whole value is selected when a field is entered. A sign then adds to it and does not replace it.
+    if (sign && start===0 && end===value.length) start = end;
+    const before = value.slice(0,start);
+    if (key==='back') { if (start===end) start = Math.max(0,start-1); }
+    else if (sign) { if (!before) return; if (/[+−]$/.test(before)) start--; }
+    else if (key==='.' && /[.,]\d*$/.test(before)) return;
+    field.setRangeText(key==='back'?'':key,start,end,'end');
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  }
+  return <div className="keyboard" ref={pad} popover="manual" role="group" aria-label="Number keyboard" onMouseDown={e=>e.preventDefault()}>
+    {padKeys.map(key=><button key={key} type="button" tabIndex={-1} data-key={key} aria-label={padNames[key]}
+      onPointerDown={e=>{ e.preventDefault(); if (e.button===0) press(key); }} onClick={e=>{ if (!e.detail) press(key); }}>
+      {key==='back'?<Delete size={20}/>:key==='next'?(field && !after(field)?'Done':'Next'):key}
+    </button>)}
+  </div>;
+}
+
 function validate(form,setError,goal=false) {
   const invalid = form.querySelector('input:invalid');
   if(!invalid) return true;
   const name = invalid.name;
   const message = name==='Food name'?'Enter a name to save this food.':
     name==='Servings'?'Enter 0.01 to 100 servings.':
-    goal?'Use a whole number from 1 to 99,999 for '+name.toLowerCase()+'.':
+    invalid.validity.customError?invalid.validationMessage:
+    goal?problem(name,'0',true):
     invalid.validity.valueMissing?'Enter the calories for this food.':
-    invalid.value.startsWith('-')?'Enter zero or more for '+name.toLowerCase()+'.':
-    'Enter up to five digits and two decimal places for '+name.toLowerCase()+'.';
+    problem(name,'?');
   setError(message);
   // A wheel's value is turned, not typed, so the wheel takes the focus.
   (invalid.closest('.wheel')?.querySelector('.wheel-scroll') || invalid).focus();
@@ -339,7 +431,7 @@ function FoodFields({values,set,first,nameRequired,perServing,sliders}) {
   const name = <label className="field">
     <span>Food name</span>
     <span className="input"><input type="text" autoComplete="off" spellCheck="false" autoCapitalize="sentences"
-      placeholder={nameRequired?'Name':'Optional'} required={nameRequired} name="Food name"
+      placeholder={nameRequired?'Name':undefined} required={nameRequired} name="Food name"
       aria-label="Food name" pattern={nameRequired?'.*\\S.*':undefined}
       maxLength={100} value={values.name||''} onChange={e=>set({...values,name:e.target.value})}/></span>
   </label>;
@@ -470,5 +562,6 @@ export function Editor({kind,item,meal:initialMeal,saved,log,showRecent,sliders,
         </>}
     </div>
     {!picking && <ActionRow error={error} submitText={submitText} remove={editing?remove:null} total={portion?total:null}/>}
+    {ownKeyboard && !picking && !sliders && <Keyboard/>}
   </form>;
 }

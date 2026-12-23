@@ -27,11 +27,11 @@ This makes `dist/index.html`, the whole app in one file. Open it in a modern bro
 - Turn on “Save to my foods” when you log a food to use it again later. The **Soon** tab is empty for now and is kept for a future feature.
 - Quick Add shows Saved foods and Recent when available. Tap a name to adjust servings or the plus to add the listed portion immediately. Recent contains up to 20 distinct named foods you have logged.
 - On the serving screen, tap the number to enter a custom amount. The plus and minus buttons adjust by half a serving. The macro preview and total calories reflect the selected amount. Editing “Nutrition per serving” here affects this log entry only.
-- Home always shows today, with the calories of each day of the week, which starts on Monday by default. Tap a day to open its log.
+- Home is blank until you tap **Design your home screen**. There are 900 widgets to choose from, for food, vitamins, minerals, muscles and lifts, and you can add, move, resize and remove them. Every change is saved as you make it, and your Home is part of backups and of the copy on the Graphite server.
 
 ## Workout
 
-The Workout tab starts empty. Tap **Add plan** to add training days and exercises, then start a workout to log your sets. A running workout and its timers keep going while you use the other tabs. Workouts are saved on their own, apart from the food log. Every note keeps its date and time and stays with its exercise. When you add one you can tick **Pop-up note**: it then shows by itself in every later workout that reaches that exercise, until you delete it.
+The Workout tab starts empty. Tap **Add plan** to add training days and exercises, then start a workout to log your sets. Tap a day to open it, and Back to return to the plan. During a workout, swipe left or right to move between exercises. A running workout and its timers keep going while you use the other tabs. Workouts are saved on their own, apart from the food log. Every note keeps its date and time and stays with its exercise. When you add one you can tick **Pop-up note**: it then shows by itself in every later workout that reaches that exercise, until you delete it.
 
 ### Plan files
 
@@ -63,10 +63,11 @@ Only `days` and the exercise names are needed. `type` is `weekly` or `numbered_d
 
 Tap the gear on any tab. Back returns to the tab and date you were viewing. Choices are saved with the rest of your data.
 
-- **Tracking** lets you edit calorie and macro goals, set a daily target for each vitamin and mineral, show remaining or eaten calories in the ring, and choose which day starts each week.
-- **Quick Add** sets the default meal, the initial micronutrient entry units and whether to show recent foods. **Use sliders** turns calories (up to 2,000 kcal), protein (up to 200 g), carbs (up to 300 g) and fat (up to 150 g) into four number wheels side by side, with calories as the large main wheel: drag or flick a number up or down and it settles on a value, with a tick for each value it passes (a short vibration in the Android app, and a soft click sound that **Wheel sound** turns off). The step is 5, 10, 25 or 50 kcal and 1, 5 or 10 g. Each wheel starts on a dash, which means not entered and is different from 0. Automatic chooses the meal by time of day. Tapping a specific meal’s plus always selects that meal.
-- **App** lets you choose the start page and reduce motion. The app also honors the device’s reduced motion preference.
-- **Data & privacy** lets you download a JSON backup of this browser’s log, saved foods, goals, micronutrient targets, preferences and workouts. Keep the file private. Review the counts before you confirm a restore, which replaces the current data. A backup made before the Workout tab existed has no workouts, so restoring it leaves yours alone. Reset preferences keeps the log, saved foods, goals and workouts intact.
+- **Tracking** lets you edit calorie and macro goals, set a daily target for each vitamin and mineral, show remaining or eaten calories in the ring, and choose which day starts each week in the calendar and on Home.
+- **Quick Add** sets the default meal, the initial micronutrient entry units and whether to show recent foods. **Use sliders** turns calories (up to 2,000 kcal), protein (up to 200 g), carbs (up to 300 g) and fat (up to 150 g) into four number wheels side by side, with calories as the large main wheel: drag or flick a number up or down and it settles on a value, with a tick for each value it passes (a short vibration in the Android app, and a soft click sound that **Wheel sound** turns off). The step is 5, 10, 25 or 50 kcal and 1, 5 or 10 g. Each wheel starts on a dash, which means not entered and is different from 0. Without sliders, calories and macros open the app's own number keyboard with + and − on a touch screen, and take a calculation: 10+10 counts as 20. Automatic chooses the meal by time of day. Tapping a specific meal’s plus always selects that meal.
+- **Workout** has **Show Autoplay button**, which is off by default. It puts the Autoplay button next to Start Workout: each set then gets a countdown and is logged when it ends.
+- **App** lets you choose the theme (Graphite is the only one for now) and the start page, and reduce motion. The app also honors the device’s reduced motion preference.
+- **Data & privacy** lets you download a JSON backup of this browser’s log, saved foods, goals, micronutrient targets, Home screen, preferences and workouts. Keep the file private. Review the counts before you confirm a restore, which replaces the current data. A backup made before the Workout tab existed has no workouts, so restoring it leaves yours alone. Reset preferences keeps the log, saved foods, goals and workouts intact.
 
 ## Vitamins and minerals
 
@@ -101,7 +102,7 @@ Every build carries an id (`<meta name="graphite-build">`, a hash of the page). 
 
 ## Android app
 
-`dist/Graphite.apk` is Graphite as an Android app (Android 8 and later). It is the same page inside a small shell, with no network needed to open or use it.
+`dist/Graphite-<version>.apk` is Graphite as an Android app (Android 8 and later). It is the same page inside a small shell, with no network needed to open or use it.
 
 - Everything you log is written to the phone's own files the moment you tap, each file replaced whole, so closing or losing the app right after a tap does not lose it. A running workout carries on after the app is closed or restarted.
 - Back closes the sheet or page that is open; with nothing open the app steps aside and keeps running.

@@ -1,7 +1,7 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
   CalendarDays, Check, ChevronLeft, ChevronRight, CircleDashed, Download,
-  Flame, FlaskConical, History, House, Leaf, SlidersHorizontal, Wind, RotateCcw, ShieldCheck, Target, Upload, Utensils, Volume2, Weight
+  Flame, FlaskConical, History, House, Leaf, Palette, SlidersHorizontal, Timer, Wind, RotateCcw, ShieldCheck, Target, Upload, Utensils, Volume2, Weight
 } from 'lucide-react';
 import {choices, dateKey, defaultPreferences, makeBackup, number, readBackup} from './log.js';
 import {Goals, Sheet} from './sheets.jsx';
@@ -14,7 +14,8 @@ import {saveText} from './savefile.js';
 const groupsFor = sliders=>[
   ['Tracking', ['goals','microGoals','ring','weekStart']],
   ['Quick Add', ['meal','units','showRecent','sliders',...(sliders?['calorieStep','gramStep','wheelSound']:[])]],
-  ['App', ['startPage','reduceMotion','privacy']]
+  ['Workout', ['autoplay']],
+  ['App', ['theme','startPage','reduceMotion','privacy']]
 ];
 const settings = {
   goals: {label:'Daily goals', icon:Target, color:'#ffad69'},
@@ -22,7 +23,7 @@ const settings = {
   ring: {label:'Calorie ring', icon:CircleDashed, color:'#83caff',
     hint:'Choose what the center of the ring shows on the Food page.'},
   weekStart: {label:'Week starts on', icon:CalendarDays, color:'#b4a5ff',
-    hint:'This changes the calendar and which days count toward each week.'},
+    hint:'This changes the calendar and the weeks on Home.'},
   meal: {label:'Default meal', icon:Utensils, color:'#ffba6d',
     hint:'Automatic picks a meal based on the time of day. You can always choose another meal when logging.'},
   units: {label:'Micronutrients', icon:Leaf, color:'#70dca1',
@@ -34,6 +35,9 @@ const settings = {
   wheelSound: {label:'Wheel sound', icon:Volume2, color:'#d4d5dd'},
   gramStep: {label:'Gram slider step', icon:Weight, color:'#d4d5dd',
     hint:'How much the protein, carbs and fat sliders move with each step.'},
+  autoplay: {label:'Show Autoplay button', icon:Timer, color:'#d4d5dd'},
+  theme: {label:'Theme', icon:Palette, color:'#d4d5dd',
+    hint:'Choose how Graphite looks.'},
   startPage: {label:'Start page', icon:House, color:'#8fbdff',
     hint:'Choose which page opens when you launch Graphite.'},
   reduceMotion: {label:'Reduce motion', icon:Wind, color:'#b6a5ff'},
@@ -122,6 +126,7 @@ export function SettingsPage({screen,visit,back,data,backup,save,restore,warning
             activate={()=>typeof values[name]==='boolean'?change(name,!values[name]):visit(name)}/>)}
         </div>
       </section>)}
+      <p className="app-version">Graphite {APP_VERSION}</p>
     </div>
     {screen!=='settings' && <Sheet key={screen} kind={screen==='microGoals'?'micros':screen} title={settings[screen].label} close={back}>
       {screen==='goals' ? <Goals goals={goals} save={next=>{save({goals:next},'Goals updated');back();}}/> :
@@ -201,7 +206,7 @@ function DataPrivacy({data,backup,save,restore,close}) {
       <h3>{reset?'Reset preferences?':'Restore backup?'}</h3>
       {reset ? <p>This restores the default app settings. Your daily goals, saved foods, log and workouts will stay as they are.</p> :
         <><p className="backup-summary">{recordCount(pending)}</p>
-          <p>This replaces your current log, saved foods, goals{pending.workout?', settings and workouts':' and settings'} with the contents of this backup.{!pending.workout && ' It has no workouts, so yours will stay as they are.'} You can’t undo this.</p></>}
+          <p>This replaces your current log, saved foods, goals{pending.home?', Home screen':''}{pending.workout?', settings and workouts':' and settings'} with the contents of this backup.{!pending.workout && ' It has no workouts, so yours will stay as they are.'} You can’t undo this.</p></>}
       {error && <div role="alert" className="form-error">{error}</div>}
       <button className="primary" onClick={confirm}>{reset?'Reset preferences':'Restore backup'}</button>
       <button className="cancel-change" data-start="" onClick={()=>{setPending(null);setError('');}}>Cancel</button>

@@ -16,7 +16,7 @@
 button,input,textarea {font:inherit;color:inherit;letter-spacing:inherit;min-width:0}
 button {background:none;border:0;padding:0;cursor:pointer;text-align:start;touch-action:manipulation;user-select:none;transition:transform .18s var(--ease),opacity .16s,color .2s,background-color .2s}
 button:active:not(:disabled) {transform:scale(.976);opacity:.84}
-:is(.dm,.rw,.pk,.addx,.run>button,.op button,.pop button,.wl button,.fr button,.pr button,.grip,.tabs button,.tb3 button,.segs button):active:not(:disabled) {transform:none;opacity:.65}
+:is(.dm,.rw,.pk,.addx,.run>button,.op button,.pop button,.wl button,.fr button,.pr button,.grip,.tb3 button,.segs button):active:not(:disabled) {transform:none;opacity:.65}
 button:disabled {cursor:default;opacity:.46}
 input,textarea {caret-color:var(--focus)}
 ul,ol {padding:0;list-style:none}
@@ -33,15 +33,15 @@ h1:focus,dialog:focus {outline:0}
 .red {color:var(--red)!important}
 
 /* surfaces: a soft diagonal fill with a thin light edge */
-.dc,.dd,.nt,.gc,.pc>button:first-child,.mm p {position:relative;border-radius:21px;background:linear-gradient(140deg,#1f2025,#191a1e 76%)}
+.dc,.nt,.gc,.pc>button:first-child,.mm p {position:relative;border-radius:21px;background:linear-gradient(140deg,#1f2025,#191a1e 76%)}
 #ban .cov {background:linear-gradient(145deg,#292a31,#1e1f24 70%);border-radius:var(--radius)}
-.dc::before,.dd::before,.nt::before,.gc::before,.pc>button:first-child::before,.mm p::before,.pop::before,#ban .cov::before,.run::before,.fl::before,.pill::before,#dh .ib::before,.sg::before,.ol::before {
+.dc::before,.nt::before,.gc::before,.pc>button:first-child::before,.mm p::before,.pop::before,#ban .cov::before,.run::before,.fl::before,.pill::before,#dh .ib::before,.bk .ib::before,.sg::before,.ol::before {
   position:absolute;content:"";inset:0;padding:1px;border-radius:inherit;pointer-events:none;z-index:1;
   background:var(--edge);mask:linear-gradient(#000,#000) content-box,linear-gradient(#000,#000);mask-composite:exclude;
 }
 /* glass: floating buttons and bars */
-.pill,.fl,.run,#dh .ib,.sg,.ol {position:relative;background:linear-gradient(146deg,#ffffff13,#ffffff05 75%),#292a2f91;border-radius:100px}
-.pill::before,.fl::before,.run::before,#dh .ib::before,.sg::before,.ol::before {background:linear-gradient(155deg,#ffffff55,#ffffff09 45%,#ffffff21)}
+.pill,.fl,.run,#dh .ib,.bk .ib,.sg,.ol {position:relative;background:linear-gradient(146deg,#ffffff13,#ffffff05 75%),#292a2f91;border-radius:100px}
+.pill::before,.fl::before,.run::before,#dh .ib::before,.bk .ib::before,.sg::before,.ol::before {background:linear-gradient(155deg,#ffffff55,#ffffff09 45%,#ffffff21)}
 
 /* buttons */
 .ib {position:relative;min-width:44px;min-height:44px;display:grid;place-items:center;flex:none;border-radius:50%}
@@ -79,18 +79,15 @@ use.m1 {--c:#777883}
 .cov.fg .fig {width:auto;height:190px}
 
 /* Planned. 74 and 86 belong to the 160px banner and to onScroll() in app.js. */
-#ban,.tabs,.lh,.tb3 {background:var(--page) var(--ax,0px) var(--at,0px)/var(--aw,100%) 100dvh no-repeat,var(--paper)}
-#ban {--y:0px;position:sticky;top:calc(env(safe-area-inset-top,0px) - var(--pad) - 74px);z-index:4;height:160px;padding:12px var(--gutter);margin-top:max(-10px,calc(var(--gap,10px)*-1))}
+#ban,.lh,.tb3 {background:var(--page) var(--ax,0px) var(--at,0px)/var(--aw,100%) 100dvh no-repeat,var(--paper)}
+#ban {--y:0px;position:sticky;top:calc(env(safe-area-inset-top,0px) - var(--pad) - 74px);z-index:4;height:160px;padding:12px var(--gutter);margin:max(-10px,calc(var(--gap,10px)*-1)) 0 -12px;mask:linear-gradient(#000 calc(100% - 12px),transparent)}
 #ban .cov {position:relative;height:136px}
 #ban .cov::after {content:"";position:absolute;inset:0;background:linear-gradient(90deg,#26272d 22%,#25262c00 56%)}
 #bt {position:absolute;inset:12px var(--gutter) auto;height:62px;display:flex;align-items:center;gap:8px;padding:0 9px 0 var(--inset);transform:translateY(var(--y))}
 #bt h2 {flex:1;min-width:0;font-size:1.25rem;font-weight:640;letter-spacing:-.031em;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-shadow:0 0 3px #1e1f24}
 .pill {height:44px;padding:0 15px;display:flex;align-items:center;gap:7px;font-weight:560;font-size:.875rem;flex:none;background:linear-gradient(146deg,#ffffff13,#ffffff05 75%),#2d2e35e0}
 .pill .ico {width:17px;height:17px}
-.tabs {position:sticky;top:calc(env(safe-area-inset-top,0px) - var(--pad) + 86px);z-index:4;display:flex;gap:2px;padding:4px calc(var(--gutter) + 4px) 18px;margin-bottom:-14px;mask:linear-gradient(#000 calc(100% - 14px),transparent)}
-.tabs::before {content:"";position:absolute;inset:0 var(--gutter) 14px;border-radius:19px;background:#ffffff0f;pointer-events:none}
-.tabs button {position:relative;flex:1;height:44px;display:flex;align-items:center;justify-content:center;border-radius:15px;color:var(--sub);font-size:.875rem;font-weight:550}
-.tabs [aria-selected=true] {background:#ffffff22;box-shadow:inset 0 1px .5px #ffffff24;color:var(--ink)}
+.bk .ib {width:44px;height:44px;border-radius:50%;color:var(--ink)}
 .days {padding:14px var(--gutter) 0;display:grid;gap:10px}
 .dc {display:flex;align-items:center}
 .dc.on::before {padding:1.5px;background:linear-gradient(144deg,#fff,#ffffff80)}
@@ -103,15 +100,21 @@ use.m1 {--c:#777883}
 .dc .dm {padding:12px 0}
 .dc .dm i {position:absolute;right:15px;bottom:13px;font-style:normal;font-size:.8125rem;font-weight:450;color:var(--sub)}
 .dc .ib {align-self:flex-start;color:#dcdce4}
-.dc em,.dd h3 em {display:inline-block;color:var(--ink);font-weight:640;font-size:.75rem;letter-spacing:.015em;line-height:1.35;background:#ffffff1c;border-radius:8px;padding:3px 7px;margin:0 0 4px -1px}
+.dc em,.dd small em {display:inline-block;color:var(--ink);font-weight:640;font-size:.75rem;letter-spacing:.015em;line-height:1.35;background:#ffffff1c;border-radius:8px;padding:3px 7px;margin:0 0 4px -1px}
 .lim {display:flex;justify-content:space-between;align-items:center;padding:8px calc(var(--gutter) + 4px);color:var(--sub);font-size:.875rem}
 .lim .tx {color:var(--ink);margin-right:-8px}
 .lim .ico {color:var(--ink)}
-.dd {margin:14px var(--gutter) 0;padding:12px 14px 14px 2px}
-.dd header {display:flex;align-items:flex-start;gap:8px;padding:0 0 8px 14px}
-.dd header>div {flex:1;min-width:0}
-.dd h3 {font-size:1.125rem;line-height:1.35;overflow-wrap:anywhere}
-.dd h3 em {margin:0 8px 0 0;vertical-align:2px}
+/* The page of a day has its own top row, in the place of the app's (.in-day in styles.css) */
+.dd {padding:0 var(--gutter)}
+.dd header {display:flex;align-items:center;gap:8px;min-height:44px;margin-bottom:12px}
+.dd header>div {flex:1;min-width:0;padding-left:4px}
+.dd h3 {font-size:1.375rem;font-weight:660;letter-spacing:-.031em;line-height:1.2;overflow-wrap:anywhere;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.dd header small {display:block;margin-top:3px}
+.dd small em {margin:0 6px 0 0;padding:1px 6px;border-radius:6px;font-style:normal;font-size:.6875rem}
+.dd .grip {margin-left:-4px}
+.dd .er.ss::before {left:0}
+.dd .addx {margin-left:32px}
+.dd .addx.bin {margin-left:0;padding-left:32px}
 .er {display:flex;align-items:center;position:relative}
 .er .th {width:74px;height:74px}
 .tw {position:relative;flex:none}
@@ -141,6 +144,7 @@ use.m1 {--c:#777883}
 #bar>.st {pointer-events:none}
 .st>* {pointer-events:auto}
 .st {display:flex;justify-content:flex-end;gap:10px}
+#wrap:not(.autoplay) .st .fl {display:none}
 .st .go {width:auto;min-height:52px;padding:0 24px;box-shadow:inset 0 1px 1px #fffd,inset 0 -2px 3px #0002,0 7px 20px #0009}
 .fl {width:52px;height:52px;border-radius:50%;display:grid;place-items:center;flex:none}
 .st .fl,.run {background:linear-gradient(164deg,#ffffff12,#ffffff01 65%),#1d1e24eb;backdrop-filter:blur(26px) saturate(165%);box-shadow:0 7px 20px #0009}
@@ -376,7 +380,10 @@ div.gc {flex-direction:column;align-items:stretch}
 .di {height:44px;background:var(--soft);border:0;border-radius:30px;padding:0 14px;font-size:.875rem;font-weight:550;flex:none}
 
 /* workout */
-.wk #body {padding-top:0}
+#dlg.wk {overflow:clip}
+.wk #body {padding-top:0;touch-action:pan-y}
+/* the exercise next to this one, while it is swiped in or out */
+.pg {position:absolute;overflow:hidden;padding:0 var(--gutter) 30px;pointer-events:none}
 .wk .hero {padding:0 0 12px}
 .wk .both .fig {height:215px}
 .wk.kb .hero {display:none}
@@ -447,7 +454,8 @@ dd {font-size:1.125rem;font-weight:620;letter-spacing:-.03em;margin:3px 0 0;font
 
 /* sheets, menus, messages */
 #sht {width:100%;max-width:var(--w);margin:auto auto 0;max-height:88dvh;overflow:hidden;background:linear-gradient(142deg,#2b2b30,#1a1a1d 72%);border-radius:30px 30px 0 0;box-shadow:inset 0 1px .5px #ffffff4d,inset 1px 0 .5px #ffffff20,inset -1px 0 .5px #ffffff20,0 -14px 68px #0006}
-#sht::backdrop {background:#0009;backdrop-filter:blur(5px)}
+#sht::backdrop {background:#0009;backdrop-filter:blur(5px);animation:dim .16s}
+@keyframes dim {from {opacity:0}}
 #sht[open] {display:flex;flex-direction:column;animation:up .16s var(--ease)}
 #sht.tall {height:88dvh}
 #sht>.go {margin:10px var(--inset) calc(18px + env(safe-area-inset-bottom));width:auto;flex:none}
@@ -509,7 +517,8 @@ dd {font-size:1.125rem;font-weight:620;letter-spacing:-.03em;margin:3px 0 0;font
 .pn>div {padding-top:20px}
 .pw {display:inline-block;margin-left:8px;padding:2px 8px;border-radius:8px;background:#ffffff14;color:var(--sub);font-size:.6875rem;font-weight:600;letter-spacing:.01em;vertical-align:1px}
 .np {margin-top:8px}
-.pop {position:fixed;z-index:20;min-width:190px;max-width:calc(100vw - 16px);padding:6px;border-radius:22px;background:linear-gradient(142deg,#34353c,#26272d 72%);box-shadow:0 12px 40px #000b}
+.pop {position:fixed;z-index:20;min-width:190px;max-width:calc(100vw - 16px);padding:6px;border-radius:22px;background:linear-gradient(142deg,#34353c,#26272d 72%);box-shadow:0 12px 40px #000b;animation:grow .15s var(--ease)}
+@keyframes grow {from {opacity:0;scale:.92}}
 .pop::before {background:linear-gradient(155deg,#ffffff40,#ffffff0c 45%,#ffffff1c)}
 .pop button {width:100%;min-height:48px;padding:0 14px;border-radius:16px;display:flex;align-items:center;justify-content:space-between;gap:18px;font-weight:530}
 .pop h2 {display:flex;align-items:center;justify-content:space-between;font-size:1rem;padding:0 2px 0 14px;min-height:44px}
@@ -544,6 +553,6 @@ dd {font-size:1.125rem;font-weight:620;letter-spacing:-.03em;margin:3px 0 0;font
   :is(.ib,.chips button,.kd button,.sb button,.pop button):hover {background-color:#ffffff1a}
 }
 @media (prefers-reduced-motion:reduce) {
-  *,*::before,*::after {animation:none!important;transition:none!important}
+  *,*::before,*::after,*::backdrop {animation:none!important;transition:none!important}
 }
-.calm,.calm *,.calm *::before,.calm *::after {animation:none!important;transition:none!important}
+.calm,.calm *,.calm *::before,.calm *::after,.calm *::backdrop {animation:none!important;transition:none!important}

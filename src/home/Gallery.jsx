@@ -1,0 +1,71 @@
+// The sheet with all the widgets.
+import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
+import {Check, Search, X} from 'lucide-react';
+import {catalog, find, parts} from './catalog.js';
+import {Face, calm} from './widgets.jsx';
+
+const PAGE = 12;
+// Too low for the list to scroll on its own: a phone on its side, or one with its keyboard up. There the search and the
+// kinds scroll away with the list.
+const low = matchMedia('(max-height:535px)');
+const subjects = Object.fromEntries(parts.map(part=>[part,[...new Set(catalog.filter(w=>w.part===part).map(w=>w.about))]]));
+export function Gallery({have,food,train,toggle}) {
+  const [text,setText] = useState('');
+  const [part,setPart] = useState(parts[0]);
+  const [about,setAbout] = useState('');
+  const [limit,setLimit] = useState(PAGE);
+  const [short,setShort] = useState(low.matches);
+  const whole = useRef(null), top = useRef(null), scroll = useRef(null), end = useRef(null), field = useRef(null), passed = useRef(0);
+  const query = text.trim();
+  const found = useMemo(()=>query?find(query):catalog.filter(w=>w.part===part && (!about || w.about===about)),[query,part,about]);
+  const chosen = new Set(have.map(item=>item.id));
+  // Opening or closing the keyboard keeps the place in the list. passed: how much of the list is above the edge.
+  useEffect(()=>{
+    const turn = ()=>{
+      if (!whole.current.classList.contains('short')) passed.current = scroll.current.scrollTop;
+      else if (whole.current.scrollTop) passed.current = Math.max(0,whole.current.scrollTop-top.current.offsetHeight);
+      setShort(low.matches);
+    };
+    low.addEventListener('change',turn);
+    return ()=>low.removeEventListener('change',turn);
+  },[]);
+  useLayoutEffect(()=>{
+    if (!short) scroll.current.scrollTop = passed.current;
+    // Someone who is typing has to see the field.
+    else whole.current.scrollTop = passed.current && document.activeElement!==field.current?passed.current+top.current.offsetHeight:0;
+  },[short]);
+  useLayoutEffect(()=>{ setLimit(PAGE); passed.current = scroll.current.scrollTop = whole.current.scrollTop = 0; },[query,part,about]);
+  // More are drawn as the end comes near, so opening the gallery never draws all of them.
+  useEffect(()=>{
+    if (limit>=found.length) return;
+    const watch = new IntersectionObserver(([entry])=>{ if (entry.isIntersecting) setLimit(n=>n+PAGE); },{root:short?whole.current:scroll.current,rootMargin:'500px'});
+    watch.observe(end.current);
+    return ()=>watch.disconnect();
+  },[limit,found,short]);
+  // What a search finds is one group: the best match comes first, and the names say what each one is about.
+  const groups = [];
+  for (const widget of found.slice(0,limit)) { if (!groups.length || !query && groups.at(-1).about!==widget.about) groups.push({about:widget.about,list:[]}); groups.at(-1).list.push(widget); }
+  const choose = next=>{ setPart(next); setAbout(''); };
+  const chip = e=>e.currentTarget.scrollIntoView({block:'nearest',inline:'center',behavior:calm()?'auto':'smooth'});
+  return <div className={short?'gallery short':'gallery'} ref={whole}>
+    <div className="gallery-top" ref={top}>
+      <div className="search"><Search size={18}/><input ref={field} type="search" value={text} onChange={e=>setText(e.target.value)} placeholder={'Search '+catalog.length+' widgets'} aria-label="Search widgets" autoComplete="off"/>
+        {text && <button type="button" aria-label="Clear search" onClick={()=>{setText('');field.current.focus();}}><X size={17}/></button>}</div>
+      <span className="gallery-said" role="status">{query && (found.length?found.length+(found.length===1?' widget':' widgets'):'No widget matches '+query)}</span>
+      {!query && <><div className="chips" role="group" aria-label="Kind">{parts.map(name=><button key={name} aria-pressed={name===part} onClick={e=>{choose(name);chip(e);}}>{name}</button>)}</div>
+        <div className="chips minor" key={part} role="group" aria-label={part}><button aria-pressed={!about} onClick={e=>{setAbout('');chip(e);}}>All</button>
+          {subjects[part].map(name=><button key={name} aria-pressed={name===about} onClick={e=>{setAbout(name);chip(e);}}>{name}</button>)}</div></>}
+    </div>
+    <div className="gallery-list" ref={scroll}>
+      {!found.length && <p>No widget matches “{query}”.</p>}
+      {groups.map(group=><section key={group.list[0].id}>
+        {!query && <h3>{group.about}</h3>}
+        <div className="gallery-grid">{group.list.map(widget=>{
+          const size = widget.sizes[0], on = chosen.has(widget.id);
+          return <div key={widget.id} className="choice" style={{'--w':size[0],'--h':size[1]}}><button className={'widget surface size-'+size[0]+size[1]} aria-pressed={on} aria-label={widget.name} onClick={()=>toggle(widget)}>
+            <Face id={widget.id} w={size[0]} h={size[1]} food={food} train={train}/></button>{on && <span className="picked" aria-hidden="true"><Check size={12} strokeWidth={3.4}/></span>}</div>;
+        })}</div></section>)}
+      <div ref={end}/>
+    </div>
+  </div>;
+}

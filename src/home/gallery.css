@@ -1,0 +1,32 @@
+
+/* ---------- the gallery ---------- */
+.sheet:has(>.gallery) {height:calc(100dvh - 34px - env(safe-area-inset-top));padding-bottom:0;overflow:hidden}
+.gallery {display:flex;flex-direction:column;flex:1;min-height:0}
+.gallery-top {flex:none}
+.gallery-said {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.gallery .search {margin:0 var(--inset) 8px}
+.chips {display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;padding:4px var(--inset);scroll-padding-inline:var(--inset)}
+.chips::-webkit-scrollbar {display:none}
+.minor {margin-top:-4px}
+.chips button {flex:none;min-width:44px;min-height:44px;padding-inline:15px;border-radius:22px;background:#ffffff12;color:#dcdce4;font-size:.875rem;font-weight:560;white-space:nowrap}
+.chips [aria-pressed=true] {background:var(--ink);color:#141416}
+.minor button {padding-inline:11px;background:none;color:var(--sub);position:relative}
+.minor [aria-pressed=true] {background:none;color:var(--ink);font-weight:680}
+.minor [aria-pressed=true]::after {content:"";position:absolute;left:11px;right:11px;bottom:7px;height:2px;border-radius:2px;background:var(--ink)}
+.gallery-list {flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:8px var(--inset) max(24px,env(safe-area-inset-bottom));scroll-padding:12px;scrollbar-width:thin;scrollbar-color:#5c5c65 transparent}
+.gallery-list section+section {margin-top:22px}
+.gallery-list h3 {margin:0 0 9px 2px;font-size:1.0625rem;font-weight:640;letter-spacing:-.025em}
+.gallery-list>p {color:var(--sub);text-align:center;padding:48px 0;overflow-wrap:anywhere}
+/* Low screens: everything under the title scrolls as one. */
+.gallery.short {display:block;overflow:hidden auto;overscroll-behavior:contain;scroll-padding:12px;scrollbar-width:thin;scrollbar-color:#5c5c65 transparent}
+.short .gallery-list {overflow:visible}
+/* Room for the ring around the search field, which would be cut off at the edge. */
+.gallery.short {margin-top:-4px}
+.short .gallery-top {padding-top:4px}
+.gallery-grid {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:var(--row);gap:var(--cell);grid-auto-flow:dense}
+.choice {position:relative;grid-column:span var(--w);grid-row:span var(--h)}
+.gallery-grid .widget {background:linear-gradient(140deg,#292a30,#212227 76%)}
+.gallery-grid [aria-pressed=true] {outline:2px solid var(--now);outline-offset:-2px}
+.gallery-grid [aria-pressed=true]:focus-visible {outline-color:var(--focus);outline-offset:2px}
+/* On the corner, clear of the words in the widget. */
+.picked {position:absolute;top:-8px;right:-8px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#111114;box-shadow:0 0 0 2px #1e1e22;pointer-events:none}

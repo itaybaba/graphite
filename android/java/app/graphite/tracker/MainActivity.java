@@ -235,14 +235,15 @@ public class MainActivity extends Activity {
     private void back() {
         if (web == null) { moveTaskToBack(true); return; }
         web.evaluateJavascript("(function(){var h=document.querySelector('.workout-host');"
-                + "return document.querySelector('dialog[open]')||(h&&h.shadowRoot&&h.shadowRoot.querySelector('dialog[open]'))?1:0})()", open -> {
+                + "return document.querySelector('dialog[open]')||(h&&h.shadowRoot&&h.shadowRoot.querySelector('dialog[open]'))?1:window.graphiteBack&&window.graphiteBack()?2:0})()", open -> {
             if (web == null) return;
             if ("1".equals(open)) {
                 // The page treats Escape as "close the top one", and asks first where it has to.
                 web.requestFocus();
                 web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE));
                 web.dispatchKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ESCAPE));
-            } else if (web.canGoBack()) web.goBack();
+            } else if ("2".equals(open)) return;   // the page of a day closed
+            else if (web.canGoBack()) web.goBack();
             else moveTaskToBack(true);
         });
     }

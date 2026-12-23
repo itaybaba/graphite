@@ -168,8 +168,8 @@ export const tools = [
     ({ food, work }) => {
       const f = food(), S = work(), p = f.preferences;
       return clean({ goals: macroView(f.goals),
-        settings: { ring_shows: p.ring, week_starts_on: p.weekStart, default_meal: p.meal, micronutrient_units: p.units, show_recent_foods: p.showRecent, start_page: p.startPage, reduce_motion: p.reduceMotion, use_sliders: p.sliders, slider_calorie_step: p.calorieStep, slider_gram_step: p.gramStep, wheel_sound: p.wheelSound },
-        workout_settings: { autoplay_seconds: S.auto, save_workout_changes_to_plan: S.keep, current_plan_id: S.cur || undefined },
+        settings: { ring_shows: p.ring, week_starts_on: p.weekStart, default_meal: p.meal, micronutrient_units: p.units, show_recent_foods: p.showRecent, theme: p.theme, start_page: p.startPage, reduce_motion: p.reduceMotion, use_sliders: p.sliders, slider_calorie_step: p.calorieStep, slider_gram_step: p.gramStep, wheel_sound: p.wheelSound },
+        workout_settings: { show_autoplay_button: p.autoplay, autoplay_seconds: S.auto, save_workout_changes_to_plan: S.keep, current_plan_id: S.cur || undefined },
         micronutrient_targets: micros.map(n => ({ name: n.key, unit: n.unit, target: microGoal(f.microGoals, n), changed: microGoal(f.microGoals, n) !== n.dv || undefined })) });
     }),
   tool('set_goals', 'write', 'Set daily goals', 'Set the daily goals for calories and macros. Only what you give changes.',
@@ -185,12 +185,12 @@ export const tools = [
     }),
   tool('update_settings', 'write', 'Change app settings', 'Change settings of the app. Only what you give changes.',
     { ring_shows: z.enum(choices.ring).optional().describe('What the calorie ring counts.'), week_starts_on: z.enum(choices.weekStart).optional(), default_meal: z.enum(choices.meal).optional().describe('The meal new foods go to. Automatic picks by time of day.'),
-      micronutrient_units: z.enum(choices.units).optional(), show_recent_foods: z.boolean().optional(), start_page: z.enum(choices.startPage).optional().describe('The tab the app opens on.'), reduce_motion: z.boolean().optional(),
+      micronutrient_units: z.enum(choices.units).optional(), show_recent_foods: z.boolean().optional(), start_page: z.enum(choices.startPage).optional().describe('The tab the app opens on.'), reduce_motion: z.boolean().optional(), theme: z.enum(choices.theme).optional().describe('How the app looks.'),
       use_sliders: z.boolean().optional().describe('Calories, protein, carbs and fat are set with sliders instead of typed.'), slider_calorie_step: z.union(choices.calorieStep.map(n => z.literal(n))).optional().describe('kcal per slider step.'), slider_gram_step: z.union(choices.gramStep.map(n => z.literal(n))).optional().describe('Grams per slider step.'), wheel_sound: z.boolean().optional().describe('A soft tick sound as the number wheels turn.'),
-      autoplay_seconds: z.number().int().min(5).max(3600).optional().describe('Seconds given to each set when a workout runs on autoplay.'), save_workout_changes_to_plan: z.boolean().optional().describe('After a workout, put the weights and reps that were done into the plan.') },
+      show_autoplay_button: z.boolean().optional().describe('Show the Autoplay button next to Start Workout.'), autoplay_seconds: z.number().int().min(5).max(3600).optional().describe('Seconds given to each set when a workout runs on autoplay.'), save_workout_changes_to_plan: z.boolean().optional().describe('After a workout, put the weights and reps that were done into the plan.') },
     ({ food, setFood, setWork }, a) => {
       const f = food(), p = { ...f.preferences };
-      for (const [k, v] of [['ring', a.ring_shows], ['weekStart', a.week_starts_on], ['meal', a.default_meal], ['units', a.micronutrient_units], ['showRecent', a.show_recent_foods], ['startPage', a.start_page], ['reduceMotion', a.reduce_motion], ['sliders', a.use_sliders], ['calorieStep', a.slider_calorie_step], ['gramStep', a.slider_gram_step], ['wheelSound', a.wheel_sound]]) if (v !== undefined) p[k] = v;
+      for (const [k, v] of [['ring', a.ring_shows], ['weekStart', a.week_starts_on], ['meal', a.default_meal], ['units', a.micronutrient_units], ['showRecent', a.show_recent_foods], ['startPage', a.start_page], ['reduceMotion', a.reduce_motion], ['sliders', a.use_sliders], ['calorieStep', a.slider_calorie_step], ['gramStep', a.slider_gram_step], ['wheelSound', a.wheel_sound], ['autoplay', a.show_autoplay_button], ['theme', a.theme]]) if (v !== undefined) p[k] = v;
       setFood({ ...f, preferences: p });
       if (a.autoplay_seconds !== undefined || a.save_workout_changes_to_plan !== undefined) setWork(S => { if (a.autoplay_seconds !== undefined) S.auto = a.autoplay_seconds; if (a.save_workout_changes_to_plan !== undefined) S.keep = a.save_workout_changes_to_plan; });
       return { changed: Object.keys(a) };

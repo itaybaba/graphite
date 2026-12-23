@@ -1,26 +1,36 @@
 // Taps, typing, dragging, timers and the page stack. Markup is in ui.js, state and maths in core.js.
+import { onBack } from '../back.js';
 import { workoutKey, validWorkout, readWorkout, damaged, runId, waiting } from './store.js';
+import { joinWorkouts } from '../records.js';
+import { saveData } from '../sync.js';
 import { native, store } from '../native.js';
 import { saveText } from '../savefile.js';
 import { readPlan, writePlan } from './planfile.js';
 import { host, root, wrap, $, $$, esc, uid, clamp, clone, search, num, val, plural, keyOf, today, md, clock, LIB, ex, GROUPS, TYPES, cols, label, share, count, levels, rm, best, volume, freshSets, newEx, S, setS, plan, day, fixSel, tag, ring, GOALS, LEVELS, MUS, EQUIP, RT } from './core.js';
-import { historyMore, ic, ib, txt, go1, sHead, home0, setLine, bar, allPlans, addPlan, planForm, dayForm, pickDay, LIM, KINDS, exList, pickPage, filterSheet, customForm, detail, goalPage, notesPage, noteForm, popSheet, workout, endPage, bodySheet, superSheet, swapSheet, restSheet, weightSheet, ask, unknownSheet, setView } from './ui.js';
+import { historyMore, ic, ib, txt, go1, sHead, home0, setLine, bar, allPlans, addPlan, planForm, dayForm, pickDay, LIM, KINDS, exList, pickPage, filterSheet, customForm, detail, goalPage, notesPage, noteForm, popSheet, workout, endPage, bodySheet, superSheet, swapSheet, restSheet, weightSheet, ask, unknownSheet, view, setView } from './ui.js';
 const stack = [], dlg = $('#dlg'), sht = $('#sht'), toastEl = $('#toast'); let sh = null, toastT;
 const top1 = () => stack.at(-1), cur = () => top1()?.F, pageF = fn => stack.findLast(s => s.fn === fn)?.F;
 const hostEl = () => sht.open ? sht : dlg.open ? dlg : wrap;
 function toast(msg, undo) { clearTimeout(toastT); hostEl().append(toastEl); toastEl.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button data-a="undo">Undo</button>' : ''}`; toastEl.hidden = false; toastT = setTimeout(() => { toastEl.hidden = true; }, undo || msg.length > 60 ? 6000 : 3500); }
-let undoTo = null, putBack = null, full = false, written = null, saved = () => {}, dragging = false, guest = false; // guest: this workout is being done on another device
+let undoTo = null, putBack = null, full = false, written = null, saved = () => {}, taken = () => {}, hurt = damaged, dragging = false, guest = false; // guest: this workout is being done on another device
 try { written = store.getItem(workoutKey); } catch { /* blocked */ }
 // The warning waits for the tap to finish, so it lands on the page that opens and not under its own success message.
-function save(undo) { const text = JSON.stringify(S); saved(); try { store.setItem(workoutKey, text); written = text; full = false; } catch { if (!full) { full = true; setTimeout(toast, 0, 'This browser is not saving data, so changes are lost when you close the page.', undo); } } }
+// written: what S was when it was last saved or read. Another window may have saved since. Then only what changed here goes on top of that,
+// and the whole of it is taken in once no page is open.
+function save(undo) {
+  const text = JSON.stringify(S); let put = text;
+  try { const now = store.getItem(workoutKey); if (now !== written && now !== null) { put = joinWorkouts(written, text, now); } } catch { /* blocked */ }
+  saved(); try { saveData(store, workoutKey, put); written = text; full = false; if (put !== text) { stale = true; setTimeout(fresh); } }
+  catch { if (!full) { full = true; setTimeout(toast, 0, 'This browser is not saving data, so changes are lost when you close the page.', undo); } }
+}
 function commit(msg, fn) { putBack = null; undoTo = JSON.stringify(S); fn(); fixSel(); full = false; save(true); render(); if (stack.length) draw(true); if (msg) toast(msg, true); }
 let shown, opener = null;
 function render() {
   const a = root.activeElement, key = a && !a.closest('dialog,.pop,#toast') && keyFor(a.dataset); shown = today();
-  $('#main').innerHTML = home0(); $('#bar').innerHTML = bar(); host.classList.toggle('has-bar', !!$('#bar').firstElementChild); if (key) focusTab(key); onScroll();
+  $('#main').innerHTML = home0(); $('#bar').innerHTML = bar(); host.classList.toggle('has-bar', !!$('#bar').firstElementChild); host.classList.toggle('in-day', !!$('#main .dd')); if (key) focusTab(key); onScroll();
 }
-// Back to the button that was used, or to the selected tab when that button is gone.
-const focusTab = key => ($(`#main ${key},#bar ${key}`) || $('[data-a=view][aria-selected=true]'))?.focus({ preventScroll: true });
+// Back to the button that was used, or to the first one on the page when that button is gone.
+const focusTab = key => ($(`#main ${key},#bar ${key}`) || $('#main [data-a=view],#main [data-a=plans]'))?.focus({ preventScroll: true });
 const keyFor = d => d && (d.k ? `[data-k="${d.k}"]` : d.s ? `[data-s="${d.s}"]` : d.r ? `[data-r="${d.r}"]` : d.pick ? `[data-pick="${CSS.escape(d.pick)}"]` : d.a ? `[data-a="${d.a}"]${d.v != null ? `[data-v="${CSS.escape(d.v)}"]` : ''}` : null);
 function draw(keep) {
   closePop(); const s = top1(); if (!s) { const open = dlg.open; if (open) { wrap.append(toastEl); dlg.close(); } fresh(); render(); if (open && opener) focusTab(opener); return; }
@@ -46,7 +56,7 @@ function drawSheet() { if (sht.contains(toastEl)) wrap.append(toastEl); const y 
 function shut() { if (!sht.open) { sh = null; return; } const s = sh; sh = null; wrap.append(toastEl); sht.close(); fresh(); s?.F.after?.(); setTimeout(popNotes); }
 // Another window saved. Take its copy once no page or sheet is open here.
 let stale = false;
-function fresh() { if (!stale || stack.length || sht.open) return; stale = false; setS(readWorkout()); try { written = store.getItem(workoutKey); } catch { /* blocked */ } undoTo = putBack = null; toastEl.hidden = true; fixSel(); render(); }
+function fresh() { if (!stale || stack.length || sht.open) return; stale = false; setS(readWorkout()); hurt ||= damaged; try { written = store.getItem(workoutKey); } catch { /* blocked */ } undoTo = putBack = null; toastEl.hidden = true; fixSel(); render(); taken(); }
 const confirm1 = (t, p, yes, cb, no) => sheet(ask, { t, p, yes, cb, no }, 'mid');
 const choose = (title, list, v, cb) => sheet(F => `${sHead(title)}<div class="sc op">${list.map(([k, t]) => `<button data-a="opt" data-v="${esc(k)}" aria-pressed="${F.many ? v.includes(k) : k === v}">${esc(t)}</button>`).join('')}</div>${F.many ? go1('Done', 'shut') : ''}`, { cb, many: Array.isArray(v) });
 // Small menu next to the button that opened it.
@@ -55,7 +65,9 @@ function closePop() { const p = popEl; if (!p) return; popEl = null; const had =
 function pop(el, html) {
   closePop(); popEl = document.createElement('div'); popEl.className = 'pop'; popEl.from = el; popEl.innerHTML = html; hostEl().append(popEl); const b = el.getBoundingClientRect(), w = popEl.offsetWidth, h = popEl.offsetHeight;
   popEl.style.left = clamp(b.right - w, 8, Math.max(8, innerWidth - w - 8)) + 'px'; if (b.left < innerWidth * .4) popEl.style.left = Math.max(8, Math.min(b.left, innerWidth - w - 8)) + 'px';
-  popEl.style.top = (b.bottom + h + 12 > innerHeight ? Math.max(8, b.top - h - 4) : b.bottom + 4) + 'px'; $('button', popEl)?.focus({ preventScroll: true });
+  popEl.style.top = (b.bottom + h + 12 > innerHeight ? Math.max(8, b.top - h - 4) : b.bottom + 4) + 'px';
+  // It opens out of its button.
+  popEl.style.transformOrigin = `${b.left + b.width / 2 - parseFloat(popEl.style.left)}px ${b.top - parseFloat(popEl.style.top)}px`; $('button', popEl)?.focus({ preventScroll: true });
 }
 const menu = (el, rows) => pop(el, rows.map(([t, a, v = '', i = '', c = '']) => `<button data-a="${a}" data-v="${esc(v)}" class="${c}">${t}${i ? ic(i) : ''}</button>`).join(''));
 
@@ -140,12 +152,12 @@ const A = {
   back() { const s = top1(); if (!s) return; if ((s.fn === dayForm && JSON.stringify(s.F.d) !== s.F.orig) || (s.fn === planForm && s.F.orig !== JSON.stringify([s.F.name, s.F.type, s.F.goal, s.F.level, s.F.note]))) return confirm1('Leave without saving?', 'Your changes on this page are lost.', 'Discard', () => back()); back(); },
 
   // plan page
-  view(v) { setView(v); toTop(); render(); $(`[data-a=view][data-v=${v}]`).focus({ preventScroll: true }); }, openday(v) { S.sel = v; save(); A.view('day'); },
+  view(v) { const d = S.sel; if (v === 'day') overY = scroller?.scrollTop || 0; setView(v); render(); scroller?.scrollTo(0, v === 'day' ? 0 : overY); focusTab(v === 'day' ? '[data-a=view]' : `[data-a=openday][data-v="${CSS.escape(d)}"]`); }, openday(v) { S.sel = v; save(); A.view('day'); },
   addday() { const p = plan(); editDay({ id: uid(), name: `Day ${p.days.length + 1}`, day: null, ex: [] }, true); },
   daymenu(v, el) { menu(el, [['Edit', 'editday', v], ['Copy to…', 'copyto', v], ['Delete', 'delday', v, '', 'red']]); }, daymenu2(v, el) { menu(el, [['Edit exercises', 'editday', v], ['Copy this day', 'copyday', v], ['Delete this day', 'delday', v, '', 'red']]); },
   editday(v) { if (S.run?.day === v) return toast('End the workout first, then edit this day.'); editDay(day(v)); }, copyday(v) { const d = day(v); commit(`${d.name} copied`, () => { const c = copyDay(d), l = plan().days; c.name = `${d.name} copy`; l.splice(l.indexOf(d) + 1, 0, c); }); },
   copyto(v) { const d = day(v); choose('Copy to', S.plans.map(p => [p.id, p.id === S.cur ? `${p.name} (this plan)` : p.name]), '', id => id === S.cur ? A.copyday(v) : commit(`${d.name} copied`, () => S.plans.find(p => p.id === id).days.push(copyDay(d)))); },
-  delday(v) { const d = day(v) || cur()?.d; if (S.run?.day === v) return toast('End the workout first, then delete this day.'); confirm1(`Delete ${esc(d.name)}?`, 'Workouts you logged stay in your history.', 'Delete', () => { if (stack.length) home(); commit(`${d.name} deleted`, () => { const p = plan(); p.days = p.days.filter(x => x.id !== v); }); }); },
+  delday(v) { const d = day(v) || cur()?.d; if (S.run?.day === v) return toast('End the workout first, then delete this day.'); confirm1(`Delete ${esc(d.name)}?`, 'Workouts you logged stay in your history.', 'Delete', () => { if (stack.length) home(); commit(`${d.name} deleted`, () => { setView('over'); const p = plan(); p.days = p.days.filter(x => x.id !== v); }); }); },
   bodymap(v) { const d = day(v); sheet(bodySheet, { t: 'Your workout focus', list: count(d.ex) }, 'tall'); }, mapinfo() { sh.F.info = !sh.F.info; drawSheet(); }, popen(v, el) { const F = sht.contains(el) ? sh.F : cur(); F.open = F.open === v ? '' : v; sht.contains(el) ? drawSheet() : draw(true); },
   train(v) { if (S.run && S.run.day !== S.sel) return toast('You have another workout running. End that one first.'); const l = S.run ? S.run.ex : day().ex, i = l.findIndex(e => e.id === v); if (S.run) { if (S.run.i !== i) S.run.work = null; S.run.i = i; save(); go(workout); showAct(); } else go(workout, { pre: { ex: clone(l), i } }); },
   addtoday() { picker(ids => { back(); commit(`${plural(ids.length, 'exercise')} added`, () => day().ex.push(...ids.map(newEx))); }); },
@@ -234,7 +246,7 @@ root.addEventListener('focusin', e => {
   if (d.r) { const had = F.key; if (had !== d.r) { F.key = d.r; F.fresh = true; } e.target.select(); if (!had) draw(true); $(`[data-r="${d.r}"]`)?.closest('[role=row]').scrollIntoView({ block: 'nearest' }); }
 });
 root.addEventListener('focusout', e => { if (e.target.dataset?.s) setTimeout(() => { if (top1()?.fn === dayForm && !root.activeElement?.dataset.s) { cur().at = ''; $('#df').innerHTML = ''; } }, 120); });
-root.addEventListener('pointerdown', e => { if (e.target.closest('.kp,.ap')) e.preventDefault(); const g = e.target.closest('[data-grip]'); if (g && e.button === 0) drag(g, e); const c = e.target.closest('.ch'); if (c) scrub(c, e); });
+root.addEventListener('pointerdown', e => { if (e.target.closest('.kp,.ap')) e.preventDefault(); const g = e.target.closest('[data-grip]'); if (g && e.button === 0) drag(g, e); const c = e.target.closest('.ch'); if (c) scrub(c, e); if (e.isPrimary && e.button === 0 && top1()?.fn === workout && !popEl && $('#body').contains(e.target)) swipe(e); });
 root.addEventListener('mousedown', e => { if (e.target.closest('.kp,.ap')) e.preventDefault(); });
 root.addEventListener('pointermove', e => { const c = e.target.closest?.('.ch'); if (c) scrub(c, e); });
 function scrub(c, e) { const b = c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 366, p = c.dataset.pts.split(',').map(Number), i = p.reduce((m, q, j) => Math.abs(q - x) < Math.abs(p[m] - x) ? j : m, 0), F = cur(); if (F.pt !== i) { F.pt = i; draw(true); } }
@@ -264,9 +276,9 @@ function drag(g, e) {
   try { g.setPointerCapture(e.pointerId); } catch { /* a scripted pointer */ }
   let y0 = e.clientY, s0 = box.scrollTop, py = y0, off = 0; li.classList.add('lift');
   // The row follows the finger but stays inside its list and the part of the screen the list shows in.
-  const head = inner ? $('#dh') : $('.tabs'), put = () => {
+  const head = inner ? $('#dh') : $('#ban'), put = () => {
     const d = py - y0 + box.scrollTop - s0 + off, set = n => { li.style.transform = `translateY(${n}px)`; }; set(d);
-    const q = li.getBoundingClientRect(), u = ul.getBoundingClientRect(), lo = Math.max(u.top, head.getBoundingClientRect().bottom), hi = Math.min(Math.max(u.bottom, bin ? bin.getBoundingClientRect().bottom : 0), edge.bottom);
+    const q = li.getBoundingClientRect(), u = ul.getBoundingClientRect(), lo = Math.max(u.top, head ? head.getBoundingClientRect().bottom : edge.top), hi = Math.min(Math.max(u.bottom, bin ? bin.getBoundingClientRect().bottom : 0), edge.bottom);
     if (q.top < lo) set(d + lo - q.top); else if (q.bottom > hi) set(d - Math.min(q.bottom - hi, q.top - lo));
   };
   const place = () => { put(); if (over) return; const r = li.getBoundingClientRect(), p = li.previousElementSibling, n = li.nextElementSibling, pr = p?.getBoundingClientRect(), nr = n?.getBoundingClientRect(), t0 = li.offsetTop; if (pr && r.top < pr.top + Math.min(pr.height, r.height) / 2) ul.insertBefore(p, li.nextSibling); else if (nr && r.bottom > nr.bottom - Math.min(nr.height, r.height) / 2) ul.insertBefore(n, li); else return; off += t0 - li.offsetTop; put(); };
@@ -277,31 +289,59 @@ function drag(g, e) {
 }
 root.addEventListener('keydown', e => { const g = e.target.closest?.('[data-grip]'); if (g && /^Arrow(Up|Down)$/.test(e.key)) { e.preventDefault(); const li = g.closest('li'), ul = li.parentNode, i = [...ul.children].indexOf(li), to = i + (e.key === 'ArrowUp' ? -1 : 1), id = li.dataset.id; if (to >= 0 && to < ul.children.length) { moved(ul, id, to); $(`li[data-id="${id}"] [data-grip]`)?.focus(); } } if (e.key === 'Escape' && popEl && !dlg.open && !sht.open) closePop(); if (e.key === 'Enter' && e.target.dataset?.r) { e.preventDefault(); A.key('nx'); } });
 
+// ---------- swiping between exercises ----------
+// While the finger moves, the exercise on that side is drawn next to this one and comes along. Nothing changes until the finger lets go.
+function swipe(e) {
+  const r = W(), b = $('#body'), at = r.i, id = e.pointerId, y0 = e.clientY; let x0 = e.clientX, on = false, dx = 0, w = 0, side = 0, pg = null, last = [[e.timeStamp, x0]]; if (r.ex.length < 2) return;
+  const put = (el, x) => { el.style.transform = `translateX(${x}px)`; };
+  const aim = s => { if (s === side) return; pg?.remove(); pg = null; side = s; if (!r.ex[at + s]) return; pg = document.createElement('div'); pg.className = 'pg'; pg.inert = true; const now = r.i; try { r.i = at + s; pg.innerHTML = workout(cur()).h; } finally { r.i = now; } pg.style.cssText = `top:${b.offsetTop}px;left:${b.offsetLeft}px;width:${b.offsetWidth}px;height:${b.offsetHeight}px`; b.after(pg); };
+  const move = v => {
+    if (v.pointerId !== id) return; const mx = v.clientX - x0, my = v.clientY - y0;
+    if (!on) { if (Math.hypot(mx, my) < 10) return; if (Math.abs(mx) < Math.abs(my) * 1.2) return end(v); on = true; x0 = v.clientX; w = b.offsetWidth; b.getAnimations().forEach(a => a.finish()); try { b.setPointerCapture(id); } catch { /* a scripted pointer */ } }
+    dx = v.clientX - x0; if (dx) aim(dx < 0 ? 1 : -1); if (!pg) dx *= .2; put(b, dx); if (pg) put(pg, dx + side * w); last = [...last.filter(q => v.timeStamp - q[0] < 110), [v.timeStamp, v.clientX]];
+  };
+  const still = v => { if (on && v.cancelable) v.preventDefault(); };
+  function end(v) {
+    if (v.pointerId !== id) return; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); b.removeEventListener('touchmove', still); if (!on) return;
+    const q = last[0], z = last.at(-1), speed = z[0] > q[0] && v.timeStamp - z[0] < 80 ? (z[1] - q[1]) / (z[0] - q[0]) : 0, far = -side * dx, fast = -side * speed; b.style.transform = '';
+    // A timer may have moved the workout on, or a page opened, while the finger was down. Then this swipe does nothing.
+    const ok = v.type === 'pointerup' && pg && top1()?.fn === workout && !sht.open && W() === r && r.i === at && fast > -.2 && (far > w * .3 || (far > 20 && fast > .3));
+    if (ok) { const y = b.scrollTop; pg.replaceChildren(...b.childNodes); pg.scrollTop = y; guest = false; A.jump(at + side); }
+    if (wrap.classList.contains('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches) return pg?.remove();
+    const run = (el, from, to) => el.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: 230, easing: 'cubic-bezier(.22,.8,.3,1)' }), old = pg;
+    run(b, ok ? dx + side * w : dx, 0); if (old) { const a = ok ? run(old, dx, -side * w) : run(old, dx + side * w, side * w); a.onfinish = a.oncancel = () => old.remove(); }
+  }
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end); b.addEventListener('touchmove', still, { passive: false });
+}
+
 // ---------- inside the app ----------
+// The phone's Back button on the page of a day goes back to the plan. True when there was something to go back from.
+onBack(() => { if (view !== 'day' || !plan() || !host.getClientRects().length) return false; A.view('over'); return true; });
 // --at and --ax are where the page starts, seen from a sticky strip, and --aw is its width, so the glow painted on the strip lines up with the one behind it.
 // The page scrolls in the app's <main>, so the banner is measured from there: --y keeps its title in view while it folds up. --foot is the height of the dock, --pad the app's own top padding, which sticky offsets count from.
-let scroller = null, pad = 0, told = false; const toTop = () => scroller?.scrollTo(0, 0);
-function tint() { const page = dlg.open ? dlg : scroller?.parentNode; if (page) for (const e of dlg.open ? $$('.lh,.tb3', dlg) : $$('#ban,.tabs')) { const p = page.getBoundingClientRect(), b = e.getBoundingClientRect(); e.style.setProperty('--at', p.top - b.top + 'px'); e.style.setProperty('--ax', p.left - b.left + 'px'); e.style.setProperty('--aw', p.width + 'px'); } }
+let scroller = null, pad = 0, told = false, overY = 0; const toTop = () => scroller?.scrollTo(0, 0);
+function tint() { const page = dlg.open ? dlg : scroller?.parentNode; if (page) for (const e of dlg.open ? $$('.lh,.tb3', dlg) : $$('#ban')) { const p = page.getBoundingClientRect(), b = e.getBoundingClientRect(); e.style.setProperty('--at', p.top - b.top + 'px'); e.style.setProperty('--ax', p.left - b.left + 'px'); e.style.setProperty('--aw', p.width + 'px'); } }
 function onScroll() { tint(); const b = $('#ban'); if (b && scroller) b.style.setProperty('--y', clamp(scroller.getBoundingClientRect().top + pad + parseFloat(getComputedStyle(b).top) + 74 - b.getBoundingClientRect().top, 0, 74) + 'px'); }
-function fit() { const r = scroller.getBoundingClientRect(); if (!r.height) return; pad = parseFloat(getComputedStyle(scroller).paddingTop); wrap.style.setProperty('--pad', pad + 'px'); wrap.style.setProperty('--foot', Math.max(0, innerHeight - r.bottom) + 'px'); wrap.classList.toggle('calm', document.documentElement.classList.contains('reduce-motion')); onScroll(); }
+function fit() { const r = scroller.getBoundingClientRect(); if (!r.height) return; pad = parseFloat(getComputedStyle(scroller).paddingTop); wrap.style.setProperty('--pad', pad + 'px'); wrap.style.setProperty('--foot', Math.max(0, innerHeight - r.bottom) + 'px'); for (const [k, c] of [['calm', 'reduce-motion'], ['autoplay', 'autoplay']]) wrap.classList.toggle(k, document.documentElement.classList.contains(c)); onScroll(); }
 export function attachWorkout(slot, main) {
   const el = scroller = main, ro = new ResizeObserver(fit); slot.append(host); for (const d of [dlg, sht]) if (d.open) { d.close(); d.showModal(); }
   el.addEventListener('scroll', onScroll, { passive: true }); ro.observe(host); ro.observe(el); fit();
-  if (damaged && !told) { told = true; setTimeout(toast, 0, `Your saved workouts could not be read, so this tab starts empty.${damaged === 'kept' ? (native ? ' A copy of the old data stays on this phone.' : ' A copy of the old data stays in this browser.') : ''}`); }
+  if (hurt && !told) { told = true; setTimeout(toast, 0, `${S.log.length || S.plans.length ? 'Some of your saved workout data could not be read.' : 'Your saved workouts could not be read, so this tab starts empty.'}${hurt === 'kept' ? (native ? ' A copy of the old data stays on this phone.' : ' A copy of the old data stays in this browser.') : ''}`); }
   return () => { closePop(); ro.disconnect(); el.removeEventListener('scroll', onScroll); if (host.parentNode === slot) host.remove(); };
 }
 // For vault.js, which keeps the second copy.
-export const liveWorkout = () => S, onWorkoutSaved = f => { saved = f; }, workoutDamaged = () => !!damaged;
+export { ex as exerciseOf } from './core.js';
+export const liveWorkout = () => S, onWorkoutSaved = f => { saved = f; }, onWorkoutTaken = f => { taken = f; }, workoutDamaged = () => !!damaged;
 // True while storage holds exactly what this window last saved or read.
 export const workoutStored = () => { try { return store.getItem(workoutKey) === written; } catch { return false; } };
 export const workoutIdle = () => !stack.length && !dlg.open && !sht.open && !popEl && !dragging && !stale && (toastEl.hidden || !$('button', toastEl));
-export function adoptWorkout(next) { guest = !!next.run && JSON.stringify(next.run) !== JSON.stringify(S.run); setS(next); undoTo = putBack = null; fixSel(); const text = JSON.stringify(S); saved(); try { store.setItem(workoutKey, text); written = text; } catch { /* the warning comes with the next save */ } render(); }
-// Another window saved. Its copy is taken once no page or sheet is open here. True when that has happened.
-export function reloadWorkout(sure) { if (!sure) { let now = written; try { now = store.getItem(workoutKey); } catch { /* blocked */ } if (now === written || now === null) return false; } stale = true; fresh(); return !stale; }
+export function adoptWorkout(next) { guest = !!next.run && JSON.stringify(next.run) !== JSON.stringify(S.run); setS(next); undoTo = putBack = null; fixSel(); const text = JSON.stringify(S); saved(); try { saveData(store, workoutKey, text); written = text; } catch { /* the warning comes with the next save */ } render(); }
+// Another window saved. Its copy is taken once no page or sheet is open here, and onWorkoutTaken's function is told.
+export function reloadWorkout(sure) { if (!sure) { let now = written; try { now = store.getItem(workoutKey); } catch { /* blocked */ } if (now === written || now === null) return; } stale = true; fresh(); }
 // For the backup in Settings.
 export const currentWorkout = () => JSON.parse(JSON.stringify(S));
 export function replaceWorkout(next) {
-  const s = validWorkout(next); saved(); try { store.setItem(workoutKey, JSON.stringify(s)); } catch { return false; }
+  const s = validWorkout(next), text = JSON.stringify(s); saved(); try { saveData(store, workoutKey, text); written = text; } catch { return false; }
   setS(s); undoTo = putBack = null; full = false; toastEl.hidden = true; setView('over'); fixSel(); save(); home(); return true;
 }
 fixSel(); render();

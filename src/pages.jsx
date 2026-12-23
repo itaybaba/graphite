@@ -1,19 +1,12 @@
 import {Fragment, useState} from 'react';
 import {
   Bookmark, ChevronDown, ChevronLeft, ChevronRight, CircleDashed, Plus,
-  Search, Settings, Utensils,
+  Search, Settings, SquarePen,
   History, Undo2, X
 } from 'lucide-react';
 import {Nutrition} from './nutrition.jsx';
 import {MealIcon} from './art.jsx';
-import {meals, macros, number, relative, dateKey, shift, weekOf, dayName, servingLabel} from './log.js';
-
-function DayLabel({date}) {
-  return <span className="day-label">
-    <span className="weekday">{dayName(date,{weekday:'short'})}</span>
-    <b className="day-number">{+date.slice(-2)}</b>
-  </span>;
-}
+import {meals, macros, number, relative, dateKey, shift, dayName, servingLabel} from './log.js';
 
 function Dates({date,log,select,open}) {
   const logged = new Set(log.map(item=>item.date));
@@ -39,7 +32,7 @@ function Dates({date,log,select,open}) {
   </div>;
 }
 
-export function Header({tab,date,log,select,open,settings}) {
+export function Header({tab,date,log,select,open,settings,design}) {
   return <>
     <header className={tab==='Food'?'food-header':undefined}>
       <h1>{tab}</h1>
@@ -48,6 +41,7 @@ export function Header({tab,date,log,select,open,settings}) {
           <Undo2 size={16} strokeWidth={2.4} aria-hidden="true"/>Return to today
         </button>}
       <div className="actions">
+        {design && <button className="glass circle" aria-label="Design your home screen" title="Design your home screen" onClick={design}><SquarePen size={20} strokeWidth={1.9}/></button>}
         <button className="glass circle" aria-label="Settings" title="Settings" onClick={settings}><Settings size={22} strokeWidth={1.9}/></button>
       </div>
     </header>
@@ -59,11 +53,9 @@ export function Header({tab,date,log,select,open,settings}) {
 const amounts = (pairs)=>pairs.map(([value,unit],i)=><Fragment key={unit}>{i>0 && ' · '}<span className="amount"><b>{number(value)}</b> {unit}</span></Fragment>);
 const macroPairs = of=>macros.map(key=>[of(key),key[0]]);
 
-function Entry({item,open,showMeal=false}) {
-  const details = [showMeal?item.meal:'', item.servings && item.servings!==1?servingLabel(item.servings):''].filter(Boolean).join(' · ');
+function Entry({item,open}) {
   return <button className="entry" onClick={()=>open('edit',{item})}>
-    {showMeal && <MealIcon meal={item.meal}/>}
-    <span className="entry-label"><b dir="auto">{item.name}</b>{(details || !showMeal) && <small>{details}{!showMeal && <>{details && ' · '}{amounts(macroPairs(key=>item[key]||0))}</>}</small>}</span>
+    <span className="entry-label"><b dir="auto">{item.name}</b><small>{item.servings && item.servings!==1?servingLabel(item.servings)+' · ':''}{amounts(macroPairs(key=>item[key]||0))}</small></span>
     <span className="energy">{number(item.Calories)} kcal</span><ChevronRight size={15}/>
   </button>;
 }
@@ -105,47 +97,6 @@ export function Food({items,sums,goals,microGoals,open,date,feedback,preferences
       </div>
       {groups.map(group=><Meal key={date+group.meal} {...group} open={open} folded={isFolded(group)}
         toggle={()=>setFolds({...folds,[group.meal]:isFolded(group)?0:group.entries.length})}/>)}
-    </section>
-  </>;
-}
-
-function WeekChart({week,date,goal,select}) {
-  const scale = Math.max(goal,...week.map(day=>day.sums.Calories));
-  const today = dateKey();
-  return <div className="chart">
-    <div className="legend"><span>Daily goal</span>{number(goal)} kcal</div>
-    <div className="columns" style={{'--goal':goal/scale}} role="group" aria-label="Calories by day">
-      <div className="guide"/>
-      {week.map(day=><button key={day.date} className="day" aria-pressed={date===day.date} aria-current={day.date===today?'date':undefined}
-        aria-label={dayName(day.date)+', '+(day.items.length?number(day.sums.Calories)+' kcal':'no entries')} onClick={()=>select(day.date)}>
-        <span className="column">
-          {day.items.length>0?<i style={{height:(100*day.sums.Calories/scale)+'%'}}/>:<span className="empty-day"/>}
-        </span>
-        <DayLabel date={day.date}/>
-      </button>)}
-    </div>
-  </div>;
-}
-
-export function Home({items,sums,goals,open,date,go,log,preferences}) {
-  const left = goals.Calories - sums.Calories;
-  const week = weekOf(date,log,preferences.weekStart);
-  return <>
-    <section className="surface home-energy">
-      <div className="cal-label">{left<0?'Calories over goal':'Calories left'}</div>
-      <strong>{number(Math.abs(left))} <small>kcal</small></strong>
-      <div className="home-progress"><i style={{transform:'scaleX('+Math.min(1,sums.Calories/goals.Calories)+')'}}/></div>
-      <div className="split"><span>{number(sums.Calories)} eaten</span><span>{number(goals.Calories)} goal</span></div>
-      <button className="wide-link" onClick={()=>go('Food')}><Utensils size={17}/>Food log<ChevronRight size={17}/></button>
-    </section>
-    <section className="surface overview">
-      <h2 className="heading">{week.some(d=>d.date===dateKey())?'This week':'Week of '+dayName(week[0].date)}</h2>
-      <WeekChart week={week} date={date} goal={goals.Calories} select={d=>go('Food',d)}/>
-    </section>
-    <section className="surface recents">
-      <h2>Recent entries</h2>
-      {items.length ? items.slice(-3).reverse().map(item=><Entry key={item.id} item={item} open={open} showMeal/>) :
-        <button className="wide-link" onClick={()=>open('add')}><Plus size={19}/>{log.length?'Log food':'Log your first food'}</button>}
     </section>
   </>;
 }

@@ -1,7 +1,7 @@
 // The Graphite server, tested the way it is used: an MCP client on one side, a copy of the app's sync code on the other.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs';
 import { tmpdir, networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -225,6 +225,23 @@ test('the app hears about a new version, and only this server\'s own pages may t
     const status = await new Promise((ok, no) => import('node:http').then(({ default: http }) => http.get({ host: '127.0.0.1', port: w.s.port, path: '/api/sync?since=0', headers: { Host: 'evil.example' } }, r => { r.resume(); ok(r.statusCode); }).on('error', no)));
     assert.equal(status, 403);
     assert.equal((await get('nothing')).status, 404);
+  } finally { await w.end(); }
+});
+
+test('another program holds the data file for a while: the server goes on, says so, and writes it later', async () => {
+  const w = await world(), file = join(w.dir, 'data', 'data.json');
+  try {
+    // A folder in its place stands in for a file that cannot be replaced.
+    mkdirSync(join(file, 'held'), { recursive: true }); const c = await w.assistant();
+    const row = id => ['e/' + today + '/' + id, 0, Date.now(), 1, { id, name: id, Calories: 1, date: today, meal: 'Lunch' }];
+    const send = id => fetch(w.s.url + 'api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ docs: [[`food/${today.slice(0, 4)}/days/${today}`, { r: [row(id)] }]] }) });
+    assert.equal((await send('app')).status, 500); assert.equal((await fetch(w.s.url + 'api/health')).status, 200);
+    const said = await use(c, 'log_food', { name: 'Pizza', calories: 300, meal: 'Lunch' }); assert.equal(said.logged.name, 'Pizza'); assert.match(said.warning, /change is made/);
+    assert.equal(w.logs.filter(l => /could not be written/.test(l)).length, 1);
+    // Held only for a moment: nobody notices.
+    setTimeout(() => rmSync(file, { recursive: true }), 700); assert.equal((await send('late')).status, 200);
+    assert.deepEqual(readFileSync(file, 'utf8').match(/"name":"\w+"/g).sort(), ['"name":"Pizza"', '"name":"app"', '"name":"late"']);
+    assert.equal((await use(c, 'log_food', { name: 'Tea', calories: 1, meal: 'Lunch' })).warning, undefined);
   } finally { await w.end(); }
 });
 

@@ -19,6 +19,7 @@ export function hash(s) {
 }
 const plain = x => JSON.parse(JSON.stringify(x));
 export const newer = (a, b) => !b || (a.g !== b.g ? a.g > b.g : a.t !== b.t ? a.t > b.t : a.h > b.h);
+const setting = key => key.startsWith('set/');
 const shard = id => hash(id).slice(-1);
 // Documents have a size cap, so anything that grows is split by day or by a letter.
 export function bucketOf(key) {
@@ -35,9 +36,19 @@ export function bucketOf(key) {
 const fixed = ['state', 'saved', 'notes', 'plans'];
 const yearOf = key => /^[el]\//.test(key) ? `y/${key[0] === 'e' ? 'food' : 'workouts'}${key.slice(2, 6)}` : null;
 
+// Saves the data itself. When it does not fit, its notes make room, and the caller writes as many of them as still fit.
+export function saveData(storage, key, text) {
+  try { storage.setItem(key, text); } catch (e) {
+    const notes = storage.getItem(key + '.sync');
+    if (!notes || storage.getItem(key) === text) throw e; // the phone keeps it all the same and tries again
+    storage.removeItem(key + '.sync');
+    try { storage.setItem(key, text); } catch { storage.setItem(key + '.sync', notes); throw e; }
+  }
+}
+
 // One half of the app's data: food, or workouts.
 //   flatten(state) → [[key, value]], project(records, state) → state, valid(key, value)
-export function makeBook({ metaKey, storage, now = Date.now, flatten, project, valid, mark = v => v, immutable = false, isDefault = () => false, changed = () => {}, current = () => true }) {
+export function makeBook({ metaKey, storage, now = Date.now, flatten, project, valid, mark = v => v, immutable = false, isDefault = () => false, changed = () => {}, current = () => true, failed = () => false }) {
   let R = null, here = new Set(), clock = 0, place = 0, cache = new WeakMap(), stale = false, open = false; // open: the data was saved and commit() has not seen it yet
   // The notes (which record changed when) are written a moment after the data, never on the tap itself. While they are behind,
   // a mark with this window's name sits in storage, and the next start then rechecks every record instead of trusting them.
@@ -48,8 +59,10 @@ export function makeBook({ metaKey, storage, now = Date.now, flatten, project, v
   };
   // Call right before the app saves its data.
   function touch() { open = true; mark1(); }
+  // failed(): the last save did not fit, so storage still holds the data from before it. The notes there belong to that data and stay as
+  // they are, with the mark. Notes about anything newer would make the next start take it for deleted, and delete it everywhere.
   function flush() {
-    if (!R || !stale || open || !current()) return;
+    if (!R || !stale || open || failed() || !current()) return;
     keep(); stale = false;
     try { if (storage.getItem(flag) === me) storage.removeItem(flag); } catch { /* stays marked: only slower next time */ }
   }
@@ -62,15 +75,21 @@ export function makeBook({ metaKey, storage, now = Date.now, flatten, project, v
     const m = mark(v, key), text = JSON.stringify(m), old = texts.get(key); if (old && old[0] === text) return old[1];
     const h = hash(canon(m)); texts.set(key, [text, h]); return h;
   };
+  const write = (v, records) => {
+    const m = {}; for (const [k, r] of records) m[k] = r.v === null ? [r.g, r.t, r.n] : here.has(k) || k.startsWith('y/') ? [r.g, r.t, r.n, r.sh] : [r.g, r.t, r.n, r.sh, r.v]; // last: a record the app isn't showing, such as a second running workout
+    storage.setItem(metaKey, JSON.stringify({ v, m: Object.fromEntries(Object.entries(m).sort((a, b) => a[0] < b[0] ? -1 : 1)) }));
+  };
+  // No room for all the notes: only those about the newest changes then, as many as fit (v 2). Without them a change that the other copy
+  // has not seen yet would look like the oldest one there is, and be undone.
   const keep = () => {
-    const m = {}; for (const [k, r] of R) m[k] = r.v === null ? [r.g, r.t, r.n] : here.has(k) || k.startsWith('y/') ? [r.g, r.t, r.n, r.sh] : [r.g, r.t, r.n, r.sh, r.v]; // last: a record the app isn't showing, such as a second running workout
-    const text = JSON.stringify({ v: 1, m: Object.fromEntries(Object.entries(m).sort((a, b) => a[0] < b[0] ? -1 : 1)) });
-    try { storage.setItem(metaKey, text); } catch { try { storage.removeItem(metaKey); } catch { /* the next start works it out again */ } }
+    try { return write(1, R); } catch { try { storage.removeItem(metaKey); } catch { /* storage is gone */ } }
+    const last = [...R].filter(([, r]) => r.t > 1).sort((a, b) => b[1].t - a[1].t);
+    for (let n = Math.min(400, last.length); n; n -= Math.ceil(n / 8)) try { return write(2, last.slice(0, n)); } catch { /* fewer */ }
   };
   // Start from what the browser holds. Without the state itself the old notes mean nothing: an emptied browser is not a deletion.
   function boot(state, had) {
-    let m = null, sure = false, odd = false; if (had) try { const x = JSON.parse(storage.getItem(metaKey)); if (x?.v === 1) { m = x.m; sure = storage.getItem(flag) === null; } } catch { /* unreadable: start over */ }
-    R = new Map(); here = new Set(); clock = 0; place = 0;
+    let m = null, part = false, first = 0, sure = false, odd = false; if (had) try { const x = JSON.parse(storage.getItem(metaKey)); if (x?.v === 1 || x?.v === 2) { m = x.m; part = x.v === 2; sure = storage.getItem(flag) === null; } } catch { /* unreadable: start over */ }
+    const was = R; R = new Map(); here = new Set(); clock = 0; place = 0;
     if (m) for (const [k, [g, t, n, h, v]] of Object.entries(m)) { clock = Math.max(clock, t); place = Math.max(place, n); if (h === undefined) R.set(k, { g, t, n, v: null, h: '', sh: '' }); else if (v !== undefined) R.set(k, { g, t, n, v, h, sh: h }); }
     for (const [k, v] of flatten(state)) {
       const old = m?.[k]; here.add(k);
@@ -78,13 +97,16 @@ export function makeBook({ metaKey, storage, now = Date.now, flatten, project, v
       // The notes were finished after the last change, so the fingerprint in them is this record's.
       if (sure && old && old[3] !== undefined) { R.set(k, { g: old[0], t: old[1], n: old[2], v: copy(v), h: old[3], sh: old[3] }); if (immutable && v && typeof v === 'object') cache.set(v, old[3]); continue; }
       const sh = print(k, v); odd = true;
+      // A setting that a version without it left out, put back by this window: it did not change, so it keeps its time.
+      const back = setting(k) && old?.[3] === undefined && was?.get(k)?.sh === sh && was.get(k).t;
       const same = old && old[3] === sh, g = old ? old[0] + (old[3] === undefined ? 1 : 0) : 0;
-      R.set(k, { g, t: same ? old[1] : m ? tick() : 1, n: old ? old[2] : ++place, v: copy(v), h: sh, sh });
+      R.set(k, { g, t: same ? old[1] : back || (m && (old || !part) ? tick() : 1), n: old ? old[2] : part ? ++first : ++place, v: copy(v), h: sh, sh });
     }
-    // Deleted just before the app was closed, so these notes were never brought up to date.
-    if (m) for (const [k, [g, , n, h, v]] of Object.entries(m)) if (h !== undefined && v === undefined && !k.startsWith('y/') && !here.has(k)) { R.set(k, { g: g + 1, t: tick(), n, v: null, h: '', sh: '' }); odd = true; }
-    years(); stale = false;
-    if (odd || !sure) { keep(); try { storage.removeItem(flag); } catch { /* slower next time */ } }
+    // Deleted just before the app was closed, so these notes were never brought up to date. A setting is never deleted: when it is missing,
+    // a version of the app that did not know it has saved. t 0 lets any other copy win.
+    if (m) for (const [k, [g, , n, h, v]] of Object.entries(m)) if (h !== undefined && v === undefined && !k.startsWith('y/') && !here.has(k)) { R.set(k, setting(k) ? { g, t: 0, n, v: null, h: '', sh: '' } : { g: g + 1, t: tick(), n, v: null, h: '', sh: '' }); odd = true; }
+    years(); open = false; stale = failed();
+    if (!stale && (odd || !sure)) { keep(); try { storage.removeItem(flag); } catch { /* slower next time */ } }
   }
   function years() { for (const [k, r] of R) { const y = r.v !== null && yearOf(k); if (y && !R.has(y)) R.set(y, { g: 0, t: 1, n: 0, v: true, h: hash('true'), sh: hash('true') }); } }
   // The app changed its state. Work out which records that touched.
@@ -97,20 +119,26 @@ export function makeBook({ metaKey, storage, now = Date.now, flatten, project, v
       else if (r.sh !== sh) R.set(k, { ...r, t: tick(), v: copy(v), h: sh, sh });
       else continue; any = true;
     }
-    for (const k of here) if (!seen.has(k) && R.get(k)?.v !== null) { const r = R.get(k); R.set(k, { g: r.g + 1, t: tick(), n: r.n, v: null, h: '', sh: '' }); any = true; }
+    for (const k of here) if (!seen.has(k) && !setting(k) && R.get(k)?.v !== null) { const r = R.get(k); R.set(k, { g: r.g + 1, t: tick(), n: r.n, v: null, h: '', sh: '' }); any = true; }
     here = seen; if (any) { years(); mark1(); changed(); } return any;
   }
   // Take in newer records from the other copy. Returns the new state, or null when there is nothing new.
   function merge(records, state) {
     let any = false;
-    for (const [k, q] of records) if (newer(q, R.get(k))) { R.set(k, { ...q, sh: q.h }); clock = Math.max(clock, q.t); place = Math.max(place, q.n); any = true; }
+    for (const [k, q] of records) if (newer(q, R.get(k))) {
+      const own = R.get(k); clock = Math.max(clock, q.t); place = Math.max(place, q.n); any = true;
+      // A setting is never deleted. A version that does not know it saves without it, and another device then puts its own copy back, which
+      // may be older than this one. So for a setting only the time counts.
+      const mine = setting(k) && own && own.v !== null && (q.v === null || own.t > q.t);
+      R.set(k, mine ? { ...own, g: q.v === null ? q.g + 1 : q.g } : { ...q, sh: q.h });
+    }
     if (!any) return null;
     mark1(); // the caller saves the new state next
     const next = project(R, state); here = new Set();
     for (const [k, v] of flatten(next)) { const r = R.get(k); if (r && r.v !== null) { r.sh = print(k, v); here.add(k); } }
     return { state: next, done: years };
   }
-  return { boot, commit, merge, touch, flush, valid, mark, records: () => R || new Map(), clean: () => !!R && !stale };
+  return { boot, commit, merge, touch, flush, valid, mark, records: () => R || new Map(), clean: () => !!R && (!stale || (!open && failed())) };
 }
 
 export const asRecord = (k, [g, t, n, v], { valid, mark }) => Number.isSafeInteger(g) && g >= 0 && Number.isFinite(t) && Number.isFinite(n) && (v === null || valid(k, v)) ? { g, t, n, v, h: v === null ? '' : hash(canon(mark(v, k))) } : null;

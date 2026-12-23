@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {vitamins, minerals, micros, matches, convertDV, enteredCount, formatMicro} from '../src/nutrients.js';
-import {portionOf, totals, nutrients, weekOf} from '../src/log.js';
+import {portionOf, totals, nutrients, weekOf, calculate, isCalculation} from '../src/log.js';
 
 test('all 13 vitamin and 14 mineral field names are unique and included in the food model',()=>{
   assert.deepEqual(vitamins.map(n=>n.key), 'A B1 B2 B3 B5 B6 B7 B9 B12 C D E K'.split(' ').map(code=>'Vitamin '+code));
@@ -80,4 +80,14 @@ test('weekly totals respect local day and week boundaries',()=>{
   assert.equal(week.length,7);
   assert.equal(sum.Calories,195);
   assert.equal(sum.Iron,2.8);
+});
+
+test('a calculation in a number field counts by its result, and an unfinished one never by a guess',()=>{
+  for (const [text,value] of Object.entries({
+    '10+10':20, '10 + 10 ':20, '100-30':70, '100−30−20':50, '3*12':36, '3×12,5':37.5, '2x40+10':90, '10+2×3':16, '100/3':33.33, '90÷3÷3':10,
+    '0.1+0.2':0.3, '.5+,5':1, '10-20':-10, '5-5':0, '20':20
+  })) assert.equal(calculate(text),value,text);
+  for (const text of ['10+','+10','10++5','10+*5','1.2.3+4','10/0','0/0','abc','10+a','(1+2)*3','']) assert.ok(Number.isNaN(calculate(text)),text);
+  for (const text of ['10+10','10+','3x4','1,5−1']) assert.ok(isCalculation(text),text);
+  for (const text of ['10','1.5','','-5','1e3',undefined,0.0000001]) assert.ok(!isCalculation(text),String(text));
 });

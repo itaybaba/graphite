@@ -1,4 +1,4 @@
-// Builds the Android app: dist/Graphite.apk. Run `node build-apk.mjs` (add --debug for a build the page of which can be
+// Builds the Android app: dist/Graphite-<version>.apk. Run `node build-apk.mjs` (add --debug for a build the page of which can be
 // inspected from a computer). It needs the Android SDK (platform 35 and build-tools) and a JDK, nothing else: the app is
 // one small screen around the page, so the SDK's own tools build it in a few seconds without Gradle.
 import { execFileSync } from 'node:child_process';
@@ -6,6 +6,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { version } from './version.mjs';
 
 const debug = process.argv.includes('--debug');
 const first = (...paths) => paths.find(p => p && existsSync(p));
@@ -22,7 +23,7 @@ const files = (dir, end) => readdirSync(dir, { recursive: true }).map(f => join(
 // The page first. The app carries exactly the file that `npm run build` makes.
 run(process.execPath, ['build.mjs']);
 const html = readFileSync('dist/index.html', 'utf8'), page = /<meta name="graphite-build" content="([^"]*)">/.exec(html)[1];
-const now = Date.now(), version = JSON.parse(readFileSync('package.json', 'utf8')).version;
+const now = Date.now();
 // Android installs an update only over a lower number. Minutes since 2026 always grows.
 const code = Math.floor((now - Date.UTC(2026, 0, 1)) / 60000);
 
@@ -34,8 +35,12 @@ cpSync('dist/index.html', join(out, 'assets/index.html'));
 writeFileSync(join(out, 'gen/app/graphite/tracker/BuildInfo.java'),
   `package app.graphite.tracker;\n\nfinal class BuildInfo {\n    static final long BUILT = ${now}L;\n    static final int VERSION_CODE = ${code};\n    static final String PAGE = "${page}";\n}\n`);
 
-// Resources and the manifest.
-run(join(tools, exe('aapt2')), ['compile', '--dir', 'android/res', '-o', join(out, 'res.zip')]);
+// Resources and the manifest. The name under the icon carries the version.
+cpSync('android/res', join(out, 'res'), { recursive: true });
+const names = join(out, 'res/values/values.xml'), plain = '<string name="app_name">Graphite</string>', xml = readFileSync(names, 'utf8');
+if (!xml.includes(plain)) throw new Error('The app name was not found in values.xml.');
+writeFileSync(names, xml.replace(plain, `<string name="app_name">Graphite ${version}</string>`));
+run(join(tools, exe('aapt2')), ['compile', '--dir', join(out, 'res'), '-o', join(out, 'res.zip')]);
 run(join(tools, exe('aapt2')), ['link', '-o', join(out, 'base.apk'), '-I', platform, '--manifest', 'android/AndroidManifest.xml', '-A', join(out, 'assets'), '--java', join(out, 'gen'),
   '--min-sdk-version', '26', '--target-sdk-version', '35', '--version-code', String(code), '--version-name', `${version} (${page})`, '-0', 'html', ...(debug ? ['--debug-mode'] : []), join(out, 'res.zip')]);
 // The code.
@@ -54,7 +59,7 @@ if (!existsSync(store)) {
   run(keytool, ['-genkeypair', '-keystore', store, '-storetype', 'PKCS12', '-storepass:file', pass, '-alias', 'graphite', '-keyalg', 'RSA', '-keysize', '2048', '-validity', '10000', '-dname', 'CN=Graphite']);
   console.log('Made a signing key in ' + signing + '. Keep this folder.');
 }
-const apk = resolve('dist', debug ? 'Graphite-debug.apk' : 'Graphite.apk');
+const apk = resolve('dist', `Graphite-${version}${debug ? '-debug' : ''}.apk`);
 run(java, ['-jar', join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', store, '--ks-pass', 'file:' + pass, '--ks-key-alias', 'graphite', '--out', apk, join(out, 'aligned.apk')]);
 run(java, ['-jar', join(tools, 'lib', 'apksigner.jar'), 'verify', apk]);
 rmSync(apk + '.idsig', { force: true });

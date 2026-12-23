@@ -36,8 +36,8 @@ export function makeHub({ file = '', log = () => {} } = {}) {
     setFood(next) { food = next; foodBook.commit(food); },
     // change gets a copy of the workouts to edit. The result goes through the same check as everything the app saves.
     setWork(change) { const copy = structuredClone(work); change(copy); work = validWorkout(copy); workBook.commit(work); },
-    // Every change is in the store and in the file before a tool says it is done.
-    async settle() { for (let i = 0; i < 50 && (status.waiting || !status.started); i++) { cloud.flush(); await new Promise(r => setTimeout(r, i ? 5 : 0)); } await until(() => status.started && !status.waiting); store.save(); },
-    stop() { cloud.stop(); store.save(); }
+    // Every change is in the store and in the file before a tool says it is done. Returns what to say when the file can't be written now.
+    async settle() { for (let i = 0; i < 50 && (status.waiting || !status.started); i++) { cloud.flush(); await new Promise(r => setTimeout(r, i ? 5 : 0)); } await until(() => status.started && !status.waiting); try { await store.saved(); return ''; } catch (e) { return `The change is made. Do not make it again. It could not be written to the data file yet (${e.message}), and Graphite keeps trying.`; } },
+    stop() { cloud.stop(); try { store.save(); } catch (e) { log(`The last changes could not be written to the data file (${e.message}).`); } }
   };
 }
