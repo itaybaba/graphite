@@ -4,6 +4,8 @@ import {currentMeal, defaultPreferences, initialGoals, makeBackup, meals,
   portionOf, preferencesFor, readBackup, readData, weekDates, weekOf, weekdays} from '../src/log.js';
 import {microGoal, micros} from '../src/nutrients.js';
 import {blankWorkout, validWorkout} from '../src/workout/store.js';
+import {changesSince, news} from '../src/news.js';
+import {version} from '../version.mjs';
 
 test('the week start changes which entries count, including across a year boundary',()=>{
   const key='2026-01-01';
@@ -111,4 +113,13 @@ test('the Autoplay button is hidden and the theme is Graphite unless changed, an
   assert.deepEqual(preferencesFor({autoplay:'yes',theme:'Other'}),defaultPreferences);
   const {autoplay,theme,...older}=data.preferences;
   assert.deepEqual(readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:older})),data);
+});
+
+test('the message after an update tells what changed since the version this device had',()=>{
+  const list=[['0.4',['c','d']],['0.33',['b']],['0.32',['a']]];
+  assert.deepEqual(changesSince('0.32',list),['c','d','b']);
+  assert.deepEqual(changesSince('0.33',list),['c','d']);
+  for (const unknown of ['','0.2']) assert.deepEqual(changesSince(unknown,list),['c','d']);
+  assert.equal(news[0][0],version,'src/news.js has no entry for this version');
+  assert.ok(news.every(([,notes])=>notes.length && notes.every(Boolean)));
 });

@@ -798,5 +798,17 @@ input::placeholder {color:#b7b7c1;opacity:1}
   *,*::before,*::after,*::backdrop {animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 .warning.quiet {color:var(--sub)}
-.warning.update {display:flex;align-items:center;justify-content:space-between;gap:12px}
-.warning.update button {flex:none;padding:7px 14px;border-radius:999px;background:#ffffff1c;color:var(--ink);font-weight:600}
+/* The message about an update, in the middle of the screen */
+dialog.popup {inset:0;translate:none;margin:auto;width:min(100% - 44px,348px);height:fit-content;max-height:calc(100dvh - 48px);border-radius:30px;box-shadow:inset 0 1px .5px #ffffff4d,inset 1px 0 .5px #ffffff20,inset -1px 0 .5px #ffffff20,0 18px 68px #000a}
+dialog.popup[open] {display:flex;flex-direction:column;animation:popup .2s var(--ease)}
+@keyframes popup {from {opacity:0;scale:.94}}
+.popup-body {padding:25px 24px 0;min-height:0;overflow-y:auto;overscroll-behavior:contain;outline:none;line-height:1.45}
+.popup h2 {margin:0;font-size:1.25rem;font-weight:660;letter-spacing:-.03em;line-height:1.25}
+.popup p {margin:7px 0 0;color:var(--sub);font-size:.9375rem}
+.popup h3 {margin:19px 0 0;font-size:.8125rem;font-weight:600;color:var(--sub)}
+.popup ul {margin:7px 0 0;padding:0;list-style:none;display:grid;gap:7px;font-size:.9375rem}
+.popup li {position:relative;padding-left:16px}
+.popup li::before {position:absolute;content:"";left:2px;top:.6em;width:5px;height:5px;border-radius:50%;background:var(--sub)}
+.popup-foot {display:flex;gap:10px;padding:22px 20px 20px;flex:none}
+.popup-foot button {flex:1;min-height:48px}
+.popup-no {border-radius:30px;background:#ffffff17;font-size:15px;font-weight:620}

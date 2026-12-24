@@ -180,6 +180,16 @@ export function applyUpdate(asked) {
   try { if (!asked && sessionStorage.getItem('graphite.updating')===newer) return; sessionStorage.setItem('graphite.updating',newer); } catch { if (!asked) return; }
   restart();
 }
+// The version this device showed last, when that was another one ('' when it is not known), and null when there is
+// nothing to tell. A device where Graphite was never used has not been updated: it only notes the version.
+const versionKey = 'graphite.version', usedBefore = [storageKey,storageKey+'.sync',workoutKey].some(k=>raw(k)!==null);
+export function updatedTo(version,told) {
+  const last = raw(versionKey);
+  if (last===version) return null;
+  if (!told && (last || usedBefore)) return last || '';
+  try { store.setItem(versionKey,version); } catch { /* storage is full or blocked: it is told again next time */ }
+  return null;
+}
 // A newer Android app is installed by the phone, which ends this one.
 export const useNewApp = () => useSyncExternalStore(newApp.watch,newApp.get);
 export function installApp() { leave(); newApp.install(); }

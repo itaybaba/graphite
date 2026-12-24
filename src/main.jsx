@@ -3,7 +3,7 @@ import {createRoot} from 'react-dom/client';
 import {createPortal} from 'react-dom';
 import {CircleDashed, Dumbbell, House, Plus, Check} from 'lucide-react';
 import {dateKey, currentMeal, totals, nutrients, portionOf, undoChange} from './log.js';
-import {applyUpdate, currentFood, emptyHere, installApp, loadWorkout, setFood, startLater, useBackup, useFood, useNewApp, useUpdate, workoutEngine, workoutRunning} from './vault.js';
+import {applyUpdate, currentFood, emptyHere, loadWorkout, setFood, startLater, useBackup, useFood, useUpdate, workoutEngine, workoutRunning} from './vault.js';
 import {native, started} from './native.js';
 import {Food, Soon, Header} from './pages.jsx';
 import {Home} from './home/Home.jsx';
@@ -13,6 +13,7 @@ import {Utensils} from './art.jsx';
 import {MicroEditor} from './micros.jsx';
 import {Editor, Sheet, Calendar} from './sheets.jsx';
 import {SettingsPage, useSettingsNavigation} from './settings.jsx';
+import {Updates} from './updates.jsx';
 
 const tabs = {Home:House, Food:Utensils, 'Quick Add':Plus, Workout:Dumbbell, Soon:CircleDashed};
 function Dock({tab,go,open}) {
@@ -123,10 +124,10 @@ function App() {
   },[]);
   // A newer version from GitHub or the Graphite server. It is loaded right away when the app has only just opened, and otherwise
   // while the app is out of sight, but never under an open sheet, the settings or a running workout.
-  const update = useUpdate(), newer = useNewApp();
+  const update = useUpdate();
+  const quiet = ()=>!sheet && !settings.screen && !designing && !workoutRunning() && (workoutEngine()?.workoutIdle() ?? true);
   useEffect(()=>{
     if (!update) return;
-    const quiet = ()=>!sheet && !settings.screen && !designing && !workoutRunning() && (workoutEngine()?.workoutIdle() ?? true);
     if (performance.now()<5000 && quiet()) return applyUpdate();
     const away = ()=>{ if (document.visibilityState==='hidden' && quiet()) applyUpdate(); };
     document.addEventListener('visibilitychange',away);
@@ -196,9 +197,7 @@ function App() {
   }
   const inline = !settings.screen && tab==='Food';
   const feedback = toast && <Feedback inline={inline} notice={toast} restore={()=>commit(undoChange(currentFood(),toast.undo.before,toast.undo.after),'Restored')}/>;
-  const warning = backup.mode==='opening' && emptyHere() ? <div role="status" className="warning quiet">Getting your saved data…</div> : data.temporary ? <div role="alert" className="warning">{native?'The phone could not save. Changes may be lost when the app closes. Free up some space on your phone.':'Storage unavailable. Changes will only last until you reload. Allow site storage to keep your log.'}</div>
-    : update && <div role="status" className="warning quiet update"><span>A new version of Graphite is ready.</span><button onClick={()=>applyUpdate(true)}>Update</button></div>
-    || newer && <div role="status" className="warning quiet update"><span>Graphite {newer} is ready. The app closes to install it.</span><button onClick={installApp}>Install</button></div>;
+  const warning = backup.mode==='opening' && emptyHere() ? <div role="status" className="warning quiet">Getting your saved data…</div> : data.temporary ? <div role="alert" className="warning">{native?'The phone could not save. Changes may be lost when the app closes. Free up some space on your phone.':'Storage unavailable. Changes will only last until you reload. Allow site storage to keep your log.'}</div> : null;
   return <>
     <main ref={content} className="app" hidden={!!settings.screen}>
       <Header tab={tab} date={date} log={data.log} select={select} open={open} design={tab==='Home' && data.home?.some(item=>widgetOf(idNow(item.id))) && !designing?()=>{setToast(null);design(true);}:undefined}
@@ -218,6 +217,7 @@ function App() {
        <Editor {...sheet} log={data.log} saved={data.saved} showRecent={preferences.showRecent}
          sliders={preferences.sliders?{kcal:preferences.calorieStep,g:preferences.gramStep,sound:preferences.wheelSound}:null} submit={submit} remove={remove}/>}
     </Sheet>}
+    <Updates quiet={()=>!toast && quiet()} today={today}/>
   </>;
 }
 // The second half of a double tap on End Workout lands on the dock that comes back in its place. The same goes for the
