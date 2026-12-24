@@ -3,6 +3,8 @@
 //
 // The page is always new. The APK is made again only when the shell around the page changed (shell.mjs); otherwise the
 // one of the last release goes along unchanged, so a phone only fetches the page.
+//
+// `--again` replaces the files of the version that is out now, for a change that keeps its number.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -17,7 +19,8 @@ const sum = bytes => createHash('sha256').update(bytes).digest('hex');
 const get = async url => { const r = await fetch(url); if (r.status === 404) return null; if (!r.ok) throw new Error(`${r.status} for ${url}`); return Buffer.from(await r.arrayBuffer()); };
 
 const note = await get(`${releases}/latest/download/update.json`), last = note && JSON.parse(JSON.parse(note).data);
-if (last?.version === version) throw new Error(`${version} is already released. Raise the version in package.json and in hub/server.js.`);
+const again = process.argv.includes('--again');
+if (again ? last?.version !== version : last?.version === version) throw new Error(again ? `${version} is not the last release.` : `${version} is already released. Raise the version in package.json and in hub/server.js.`);
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
 
@@ -44,4 +47,10 @@ writeFileSync(join(out, 'update.json'), JSON.stringify({ data, sign }));
 console.log(`${tag}: ${last?.apk.shell === shell ? 'only the page is new (' + Math.round(page.length / 1024) + ' KB), the APK stays ' + apk.version : 'a new APK'}\n  ${out}`);
 
 const at = process.argv.indexOf('--publish');
-if (at > 0) console.log(execFileSync('gh', ['release', 'create', tag, '-R', REPO, '--latest', '--title', 'Graphite ' + version, '--notes-file', process.argv[at + 1], ...['update.json', file, apk.file].map(f => join(out, f))], { encoding: 'utf8' }));
+const gh = (...args) => console.log(execFileSync('gh', ['release', ...args, '-R', REPO], { encoding: 'utf8' }));
+if (at > 0 && again) {
+  // update.json goes last: it names the other two, which have to be there by then.
+  gh('upload', tag, '--clobber', ...[file, apk.file].map(f => join(out, f)));
+  gh('upload', tag, '--clobber', join(out, 'update.json'));
+  gh('edit', tag, '--notes-file', process.argv[at + 1]);
+} else if (at > 0) gh('create', tag, '--latest', '--title', 'Graphite ' + version, '--notes-file', process.argv[at + 1], ...['update.json', file, apk.file].map(f => join(out, f)));

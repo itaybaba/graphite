@@ -52,6 +52,10 @@ let app = waiting.app || '';
 const apps = new Set();
 if (N) globalThis.__graphiteApp = version => { app = version; apps.forEach(f => f()); };
 export const newApp = { get: () => app, watch: f => { apps.add(f); return () => apps.delete(f); }, install: () => N.install() };
+// With automatic updates off, the phone keeps a newer page aside until the person takes it.
+export const canHold = !!N?.auto;
+export const holdUpdates = hold => { if (canHold) N.auto(!hold); };
+export const takeUpdate = () => { if (canHold) N.takeUpdate(); };
 // Tells the phone that this version of the page works. One that never says so is dropped after three tries.
 export const started = () => N?.started?.();
 

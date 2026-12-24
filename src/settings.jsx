@@ -1,21 +1,21 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {
   CalendarDays, Check, ChevronLeft, ChevronRight, CircleDashed, Download,
-  Flame, FlaskConical, History, House, Leaf, Palette, SlidersHorizontal, Timer, Wind, RotateCcw, ShieldCheck, Target, Upload, Utensils, Volume2, Weight
+  Flame, FlaskConical, History, House, Leaf, Palette, RefreshCw, SlidersHorizontal, Timer, Wind, RotateCcw, ShieldCheck, Target, Upload, Utensils, Volume2, Weight
 } from 'lucide-react';
 import {choices, dateKey, defaultPreferences, makeBackup, number, readBackup} from './log.js';
 import {Goals, Sheet} from './sheets.jsx';
 import {MicroTargets} from './micros.jsx';
 import {loadWorkout, restart} from './vault.js';
-import {link, native, readLink, setLink} from './native.js';
+import {canHold, link, native, readLink, setLink} from './native.js';
 import {saveText} from './savefile.js';
 
-// The slider steps are shown only while sliders are on.
+// The slider steps are shown only while sliders are on, and updates only where there are any: in the Android app.
 const groupsFor = sliders=>[
   ['Tracking', ['goals','microGoals','ring','weekStart']],
   ['Quick Add', ['meal','units','showRecent','sliders',...(sliders?['calorieStep','gramStep','wheelSound']:[])]],
   ['Workout', ['autoplay']],
-  ['App', ['theme','startPage','reduceMotion','privacy']]
+  ['App', ['theme','startPage','reduceMotion',...(canHold?['autoUpdate']:[]),'privacy']]
 ];
 const settings = {
   goals: {label:'Daily goals', icon:Target, color:'#ffad69'},
@@ -41,6 +41,7 @@ const settings = {
   startPage: {label:'Start page', icon:House, color:'#8fbdff',
     hint:'Choose which page opens when you launch Graphite.'},
   reduceMotion: {label:'Reduce motion', icon:Wind, color:'#b6a5ff'},
+  autoUpdate: {label:'Automatic updates', icon:RefreshCw, color:'#d4d5dd'},
   privacy: {label:'Data & privacy', icon:ShieldCheck, color:'#70dca1'}
 };
 

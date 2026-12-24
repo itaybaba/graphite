@@ -7,7 +7,7 @@ import {makeBook, makeCloud, saveData} from './sync.js';
 import {foodParts, workoutParts} from './records.js';
 import {workoutKey, workoutFrom} from './workout/store.js';
 import {hubDb, onBuild} from './hub.js';
-import {newApp, store} from './native.js';
+import {newApp, store, takeUpdate} from './native.js';
 
 // Some browsers refuse storage altogether, even to look at it. In the Android app this is the phone's own storage.
 const storage = store;
@@ -178,6 +178,7 @@ onBuild(build=>{ newer = build; builds.forEach(f=>f()); });
 // stays old can never reload in circles.
 export function applyUpdate(asked) {
   try { if (!asked && sessionStorage.getItem('graphite.updating')===newer) return; sessionStorage.setItem('graphite.updating',newer); } catch { if (!asked) return; }
+  if (asked) takeUpdate();
   restart();
 }
 // The version this device showed last, when that was another one ('' when it is not known), and null when there is

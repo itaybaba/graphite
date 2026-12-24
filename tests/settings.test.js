@@ -111,7 +111,9 @@ test('the Autoplay button is hidden and the theme is Graphite unless changed, an
   const on={...data,preferences:{...data.preferences,autoplay:true}};
   assert.deepEqual(readBackup(makeBackup(on)),on);
   assert.deepEqual(preferencesFor({autoplay:'yes',theme:'Other'}),defaultPreferences);
-  const {autoplay,theme,...older}=data.preferences;
+  assert.equal(defaultPreferences.autoUpdate,true);
+  assert.equal(preferencesFor({autoUpdate:false}).autoUpdate,false);
+  const {autoplay,theme,autoUpdate,...older}=data.preferences;
   assert.deepEqual(readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:older})),data);
 });
 
@@ -120,6 +122,6 @@ test('the message after an update tells what changed since the version this devi
   assert.deepEqual(changesSince('0.32',list),['c','d','b']);
   assert.deepEqual(changesSince('0.33',list),['c','d']);
   for (const unknown of ['','0.2']) assert.deepEqual(changesSince(unknown,list),['c','d']);
-  assert.equal(news[0][0],version,'src/news.js has no entry for this version');
+  assert.equal(news[0][0].replace(/[b-z]$/,''),version,'src/news.js has no entry for this version');
   assert.ok(news.every(([,notes])=>notes.length && notes.every(Boolean)));
 });

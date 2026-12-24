@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {CircleDashed, Dumbbell, House, Plus, Check} from 'lucide-react';
 import {dateKey, currentMeal, totals, nutrients, portionOf, undoChange} from './log.js';
 import {applyUpdate, currentFood, emptyHere, loadWorkout, setFood, startLater, useBackup, useFood, useUpdate, workoutEngine, workoutRunning} from './vault.js';
-import {native, started} from './native.js';
+import {canHold, holdUpdates, native, started} from './native.js';
 import {Food, Soon, Header} from './pages.jsx';
 import {Home} from './home/Home.jsx';
 import {idNow, widgetOf} from './home/catalog.js';
@@ -123,16 +123,19 @@ function App() {
     return ()=>document.removeEventListener('visibilitychange',seen);
   },[]);
   // A newer version from GitHub or the Graphite server. It is loaded right away when the app has only just opened, and otherwise
-  // while the app is out of sight, but never under an open sheet, the settings or a running workout.
+  // while the app is out of sight, but never under an open sheet, the settings or a running workout. With automatic
+  // updates off it waits until the person says so.
   const update = useUpdate();
   const quiet = ()=>!sheet && !settings.screen && !designing && !workoutRunning() && (workoutEngine()?.workoutIdle() ?? true);
+  const hold = canHold && !preferences.autoUpdate;
+  useEffect(()=>holdUpdates(hold),[hold]);
   useEffect(()=>{
-    if (!update) return;
+    if (!update || hold) return;
     if (performance.now()<5000 && quiet()) return applyUpdate();
     const away = ()=>{ if (document.visibilityState==='hidden' && quiet()) applyUpdate(); };
     document.addEventListener('visibilitychange',away);
     return ()=>document.removeEventListener('visibilitychange',away);
-  },[update,sheet,settings.screen,designing]);
+  },[update,hold,sheet,settings.screen,designing]);
   useEffect(started,[]);
   const committed = useRef(-1e9);
   function open(kind,props={}) {

@@ -22,10 +22,10 @@ export const choices = {
 export const defaultPreferences = {
   ring:'Remaining', weekStart:'Monday', meal:'Automatic', units:'Amount',
   showRecent:true, startPage:'Food', reduceMotion:false,
-  sliders:false, calorieStep:10, gramStep:1, wheelSound:true, autoplay:false, theme:'Graphite'
+  sliders:false, calorieStep:10, gramStep:1, wheelSound:true, autoplay:false, theme:'Graphite', autoUpdate:true
 };
 // Settings added after the first backups were made. A backup without them has the defaults.
-const later = new Set(['sliders','calorieStep','gramStep','wheelSound','autoplay','theme']);
+const later = new Set(['sliders','calorieStep','gramStep','wheelSound','autoplay','theme','autoUpdate']);
 // Weekly was a start page until the Workout tab took its place. Saved was one until its tab was removed.
 const oldPages = {Weekly:'Workout', Saved:defaultPreferences.startPage};
 const renamed = prefs=>oldPages[prefs?.startPage]?{...prefs,startPage:oldPages[prefs.startPage]}:prefs;

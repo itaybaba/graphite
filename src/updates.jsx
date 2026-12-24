@@ -1,6 +1,6 @@
 import {useEffect, useLayoutEffect, useRef, useState} from 'react';
 import {applyUpdate, installApp, updatedTo, useNewApp, useUpdate} from './vault.js';
-import {changesSince} from './news.js';
+import {changesSince, news} from './news.js';
 
 function Popup({title,text,notes,yes,no,close}) {
   const dialog = useRef(null), born = useRef(0);
@@ -28,7 +28,7 @@ function Popup({title,text,notes,yes,no,close}) {
 // Says that there is an update, and after one what changed. It waits until nothing else is going on (quiet).
 export function Updates({quiet,today}) {
   const update = useUpdate(), app = useNewApp();
-  const [from,setFrom] = useState(()=>updatedTo(APP_VERSION));
+  const [from,setFrom] = useState(()=>updatedTo(news[0][0]));
   const [later,setLater] = useState('');
   const [shown,show] = useState('');
   const ready = update||app;
@@ -44,7 +44,7 @@ export function Updates({quiet,today}) {
   if (!want || shown!==want) return null;
   const wait = ()=>{setLater(ready+today);show('');};
   if (want==='news') {
-    const read = ()=>{updatedTo(APP_VERSION,true);setFrom(null);show('');};
+    const read = ()=>{updatedTo(news[0][0],true);setFrom(null);show('');};
     return <Popup key="news" title="Graphite was updated" text={'You now have version '+APP_VERSION+'.'} notes={changesSince(from)} yes={{name:'OK',act:read}} close={read}/>;
   }
   return update
