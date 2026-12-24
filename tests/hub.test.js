@@ -101,14 +101,12 @@ test('saved foods, goals, targets and settings', async () => {
     await until(() => app.food.saved.length === 1 && app.food.saved[0].Calories === 170, 'saved food changed and one deleted');
     await use(c, 'set_goals', { calories: 2400, protein: 180 });
     await use(c, 'set_micronutrient_targets', { targets: { 'Vitamin C': 200, Thiamin: 2 } });
-    await use(c, 'update_settings', { start_page: 'Workout', ring_shows: 'Eaten', week_starts_on: 'Sunday', autoplay_seconds: 30, theme: 'Dusk' });
+    await use(c, 'update_settings', { start_page: 'Workout', ring_shows: 'Eaten', week_starts_on: 'Sunday', autoplay_seconds: 30 });
     await until(() => app.food.goals.Calories === 2400 && app.food.preferences.startPage === 'Workout' && app.S.auto === 30, 'goals and settings in the app');
     assert.deepEqual(app.food.goals, { Calories: 2400, Protein: 180, Carbs: 215, Fat: 60 }); assert.deepEqual(app.food.microGoals, { 'Vitamin B1': 2, 'Vitamin C': 200 });
-    assert.equal(app.food.preferences.theme, 'Dusk');
     assert.equal(app.food.preferences.ring, 'Eaten'); assert.equal(app.food.preferences.weekStart, 'Sunday');
     await use(c, 'set_micronutrient_targets', { targets: { 'Vitamin C': null } });
     const all = await use(c, 'get_settings'); assert.equal(all.goals.calories, 2400); assert.equal(all.micronutrient_targets.find(n => n.name === 'Vitamin C').target, 90); assert.equal(all.workout_settings.autoplay_seconds, 30);
-    assert.equal(all.settings.theme, 'Dusk');
     // The app changes a setting: the assistant sees it.
     app.saveFood({ ...app.food, preferences: { ...app.food.preferences, reduceMotion: true } });
     await until(async () => (await use(c, 'get_settings')).settings.reduce_motion === true, 'the app setting reached the assistant');

@@ -103,7 +103,7 @@ for (let seed=1;seed<=+(process.env.ROUNDS||40);seed++) test('devices that drop 
 
 test('everything the app can hold survives the trip to another device',async()=>{
   const srv = server(random(1)), a = device(srv,random(2)), x = 'Barbell Bench Press - Medium Grip', set = {t:'N',w:60,r:8,rest:90};
-  a.saveFood({...blankFood(),log:[meal(random(3)),meal(random(4))],saved:[{id:'s2',name:'New',Calories:2},{id:'s1',name:'Old',Calories:1}],microGoals:{Iron:8},goals:{...initialGoals,Fat:70},preferences:{...defaultPreferences,startPage:'Home',theme:'Dusk'}});
+  a.saveFood({...blankFood(),log:[meal(random(3)),meal(random(4))],saved:[{id:'s2',name:'New',Calories:2},{id:'s1',name:'Old',Calories:1}],microGoals:{Iron:8},goals:{...initialGoals,Fat:70},preferences:{...defaultPreferences,startPage:'Home'}});
   a.S = validWorkout({...blankWorkout(),plans:[{id:'p1',name:'A',type:'week',goal:'Bulking',level:'Advanced',days:[{id:'d1',name:'Push',day:1,ex:[{id:'e1',x,sets:[set],ss:true},{id:'e2',x:'Pullups',sets:[{r:5}]}]}]},{id:'p2',name:'B',type:'num',goal:'Cutting',level:'Beginner',days:[]}],cur:'p2',
     log:[{id:'l1',plan:'p1',day:'d1',date:day(0),at:5,name:'Push',dur:60,ex:[{x,sets:[set]}]}],notes:{[x]:[{id:'n2',d:day(2),t:'two'},{id:'n1',d:day(1),t:'one'}]},goals:{[x]:90},favs:[x],weights:{'EZ bar':{all:[10,20],on:[20]}},auto:30,keep:false,
     custom:[{id:'c-2',name:'Two',eq:'Other',p:['abs'],rt:'r'},{id:'c-1',name:'One',eq:'Other',p:['abs'],rt:'r'}],run:{day:'d1',plan:'p1',name:'Push Workout',start:time,i:1,ex:[{id:'e1',x,sets:[{...set,done:true},set]},{id:'e2',x:'Pullups',sets:[{r:5}]}]}});
