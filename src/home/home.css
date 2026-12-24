@@ -124,6 +124,8 @@ button.widget:active:not(:disabled) {transform:scale(.985);opacity:1;filter:brig
 .w-ring {position:relative;flex:1;min-height:0;max-width:100%;aspect-ratio:1;align-self:center;display:grid;place-items:center;text-align:center}
 .w-ring svg {position:absolute;inset:0;width:100%;height:100%;stroke:#ffffff1c;stroke-width:7}
 .w-ring .on {stroke:var(--now);stroke-linecap:round}
+/* The line around the filled part, for themes that want one */
+.w-ring .edge {display:none}
 .w-ring>span {position:relative;display:flex;flex-direction:column;align-items:center;gap:1px;width:74%;container-type:inline-size;--figure:1.375rem}
 .w-ring .w-note {font-size:.6875rem;max-width:100%}
 .glance {flex:1;min-height:0;display:flex;gap:18px}

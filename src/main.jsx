@@ -14,6 +14,7 @@ import {MicroEditor} from './micros.jsx';
 import {Editor, Sheet, Calendar} from './sheets.jsx';
 import {SettingsPage, useSettingsNavigation} from './settings.jsx';
 import {Updates} from './updates.jsx';
+import {showTheme} from './theme.js';
 
 const tabs = {Home:House, Food:Utensils, 'Quick Add':Plus, Workout:Dumbbell, Soon:CircleDashed};
 function Dock({tab,go,open}) {
@@ -84,7 +85,7 @@ function App() {
     document.documentElement.classList.toggle('reduce-motion',preferences.reduceMotion);
     // The Workout tab reads this one when it is shown.
     document.documentElement.classList.toggle('autoplay',preferences.autoplay);
-    document.documentElement.dataset.theme = preferences.theme.toLowerCase();
+    showTheme(preferences.theme);
   },[preferences.reduceMotion,preferences.autoplay,preferences.theme]);
   useEffect(()=>{
     if(!toast) return;

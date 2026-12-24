@@ -1,4 +1,4 @@
-import {build} from 'esbuild';
+import {build, transform} from 'esbuild';
 import {mkdir, readdir, readFile, writeFile} from 'node:fs/promises';
 import {createServer} from 'node:http';
 import {createHash} from 'node:crypto';
@@ -7,6 +7,9 @@ import {version} from './version.mjs';
 
 // Keep the preview portable. All UI, fonts and scripts travel in one HTML file.
 const source = async file => readFile(file, 'utf8');
+// A theme is written with nested rules, which older phones cannot read. Here they are written out one by one.
+const flat = async file => (await transform(await source(file),{loader:'css',minify:true,target:['chrome100','safari16']})).code;
+const themes = {name:'themes', setup(b) { b.onLoad({filter:/workout[\\/]highlighter\.css$/}, async args=>({contents:await flat(args.path),loader:'text'})); }};
 // The exercise steps leave the code and travel as plain text in the page, so starting the app never has to read them.
 let steps = [];
 const lean = {name:'lean-exercises', setup(b) {
@@ -17,16 +20,20 @@ const lean = {name:'lean-exercises', setup(b) {
   });
 }};
 const output = await build({
-  plugins: [lean],
+  plugins: [lean,themes],
   entryPoints: ['src/main.jsx'], jsx: 'automatic', bundle: true, minify: true,
   loader: {'.css':'text'}, write: false, target: ['chrome100','safari16'], legalComments: 'none',
   define: {'process.env.NODE_ENV': '"production"', APP_VERSION: JSON.stringify(version)}
 });
 const font = await readFile('node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');
-const css = ((await source('src/styles.css'))+(await source('src/home/home.css'))+(await source('src/home/editor.css'))+(await source('src/home/gallery.css'))).replace('INTER_WOFF',font.toString('base64'));
+const rubik = {LATIN:await readFile('src/fonts/rubik-latin.woff2','base64'),HEBREW:await readFile('src/fonts/rubik-hebrew.woff2','base64')};
+const css = ((await source('src/styles.css'))+(await source('src/home/home.css'))+(await source('src/home/editor.css'))+(await source('src/home/gallery.css'))+(await flat('src/highlighter.css')))
+  .replace('INTER_WOFF',font.toString('base64'))
+  .replace(/RUBIK_(LATIN|HEBREW)/g,(_,part)=>rubik[part]);
 const licenses = await Promise.all(['react','react-dom','scheduler','lucide-react','@fontsource-variable/inter']
   .map(async name => name+'\n'+await source('node_modules/'+name+'/LICENSE')));
 licenses.push('react-native-body-highlighter (muscle map shapes)\n'+await source('src/workout/body-LICENSE.txt'));
+licenses.push('Rubik (font of the Highlighter theme)\n'+await source('src/fonts/rubik-LICENSE.txt'));
 licenses.push('TinyTrain (exercise list)\n'+await source('src/workout/tinytrain-LICENSE.txt'));
 const handover = (await source('src/handover.js')).replace(/^\/\/.*\n/gm,'').trim();
 const page = id => `<!doctype html>
@@ -42,8 +49,9 @@ const page = id => `<!doctype html>
 <meta name="graphite-build" content="${id}">
 <meta name="graphite-starts" content="1">
 <script>${handover}</script>
+<script>try { document.documentElement.dataset.theme = (window.GraphiteNative ? GraphiteNative.get('graphite.theme') : localStorage.getItem('graphite.theme')) || 'graphite' } catch {} // the theme, before anything is drawn (src/theme.js)</script>
 <style>${css}</style>
-<script>document.fonts.load('16px Inter') // start on the font now, so the first screen is drawn once, in the right font</script>
+<script>document.fonts.load('16px '+(document.documentElement.dataset.theme==='highlighter'?'Rubik':'Inter')) // start on the font now, so the first screen is drawn once, in the right font</script>
 </head>
 <body><div id="root"></div><noscript>Turn on JavaScript to open your food log.</noscript>
 <script type="application/json" id="graphite-steps">${JSON.stringify(steps).replaceAll('<','\\u003c')}</script>

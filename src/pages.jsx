@@ -24,7 +24,7 @@ function Dates({date,log,select,open}) {
         aria-pressed={selected} aria-current={day===today?'date':undefined} aria-haspopup={selected?'dialog':undefined}>
         <time className="day-label" dateTime={day} aria-live={selected?'polite':undefined} aria-atomic="true">
           <span className="weekday">{labels[day] || dayName(day,{weekday:'short'})}</span>
-          <b className="day-number">{dayName(day)}</b>
+          <b className="day-number" key={day}>{dayName(day)}</b>
         </time>
       </button>;
     })}

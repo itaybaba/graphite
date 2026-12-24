@@ -9,7 +9,7 @@ function CalorieRing({value,goal,ring}) {
   const progress = Math.min(1,value/goal);
   const digits = balance.replace(/[,.]/g,'').length;
   const units = digits*.64+(balance.length-digits)*.28;
-  return <div className="calorie-ring" data-state={state}>
+  return <div className="calorie-ring" data-state={state} style={{'--eaten':progress}}>
     <svg viewBox="0 0 160 160" className="ring-meter" fill="none" strokeWidth="8" role="meter"
       aria-label="Calories eaten" aria-valuemin={0} aria-valuemax={goal}
       aria-valuenow={Math.min(value,goal)} aria-valuetext={number(value)+' of '+number(goal)+' kcal'}>
@@ -22,6 +22,7 @@ function CalorieRing({value,goal,ring}) {
       <strong style={{'--units':Math.max(1,units)}}>{balance}</strong>
       <span>{caption}</span>
     </div>
+    <small className="calorie-of" aria-hidden="true">{number(value)} / {number(goal)}</small>
   </div>;
 }
 

@@ -659,6 +659,8 @@ input::placeholder {color:#b7b7c1;opacity:1}
 .remainder span {font-size:clamp(.75rem,9.6cqi,1rem);line-height:1.2;color:#bcbcc5;font-weight:455}
 .calorie-ring:not([data-state=open]) .remainder span {color:var(--progress)}
 .calorie-ring[data-state=met] .remainder span {font-size:min(9.6cqi,1rem)}
+/* Only for a theme that draws the calories as a bar */
+.calorie-of {display:none}
 .macro-rows {display:flex;flex-direction:column;gap:clamp(14px,min(5.8cqi,calc(6svh - 29px)),24px)}
 .macro-rows .macro {gap:8px;min-width:0}
 .macro-amount {flex-wrap:wrap;row-gap:3px}

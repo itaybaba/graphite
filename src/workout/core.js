@@ -1,5 +1,6 @@
 // Saved data, dates and the training maths. Markup is in ui.js, taps and typing in app.js.
 import css from './workout.css';
+import highlighter from './highlighter.css';
 import { library } from './library.js';
 import { search } from './search.js';
 import { readWorkout, GOALS, LEVELS, MUS, GROUPS, EQUIP, PATTERNS, RT } from './store.js';
@@ -10,7 +11,10 @@ export { GROUPS, GOALS, LEVELS, MUS, EQUIP, PATTERNS, RT, search };
 export const host = document.createElement('div'), root = host.attachShadow({ mode: 'open' });
 host.className = 'workout-host'; root.innerHTML = `<style></style><div id="wrap"><svg id="defs" aria-hidden="true" width="0" height="0"></svg><div id="main"></div><div id="bar"></div>
 <dialog id="dlg" aria-labelledby="dt"><div id="dh"></div><div id="body"></div><div id="df"></div></dialog><dialog id="sht"></dialog><div id="toast" role="status" hidden></div></div>`;
-root.firstChild.textContent = css;
+root.firstChild.textContent = css + highlighter;
+// The theme is an attribute of the whole page. Styles in here can only see it on the host.
+const wear = () => { host.dataset.theme = document.documentElement.dataset.theme || 'graphite'; };
+new MutationObserver(wear).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); wear();
 export const wrap = root.getElementById('wrap');
 export const $ = (s, r = root) => r.querySelector(s), $$ = (s, r = root) => [...r.querySelectorAll(s)];
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);

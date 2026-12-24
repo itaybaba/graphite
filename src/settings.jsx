@@ -45,36 +45,50 @@ const settings = {
   privacy: {label:'Data & privacy', icon:ShieldCheck, color:'#70dca1'}
 };
 
+// Highlighter has the calories as a big number over a bar, not in a ring.
+const about = (name,theme)=>name==='ring' && theme==='Highlighter' ? {...settings.ring,label:'Calorie number',
+  hint:'Choose what the big number on the Food page shows.'} : settings[name];
+
 // Keep the originating tab mounted. Browser and Android Back follow the same
 // two steps as the close button in a picker and the back button on Settings.
+// Not inside another page, as in Claude: the steps are shared with that page there, and Back may
+// undo one of its own and leave Settings open.
 const session = performance.timeOrigin;
+const framed = window.top!==window;
 export function useSettingsNavigation() {
   const [screen,setScreen] = useState(null);
-  const trigger = useRef(null);
+  const trigger = useRef(null), late = useRef(0);
+  function show(page) {
+    clearTimeout(late.current);
+    late.current = 0;
+    setScreen(page);
+    if (!page) requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
+  }
   useEffect(()=>{
-    function sync({state}) {
-      const page = state?.graphite===session ? state.screen : null;
-      setScreen(page);
-      if (!page) requestAnimationFrame(()=>trigger.current?.focus({preventScroll:true}));
-    }
+    const sync = ({state})=>show(state?.graphite===session ? state.screen : null);
     window.addEventListener('popstate',sync);
     return ()=>window.removeEventListener('popstate',sync);
   },[]);
   function visit(next) {
     if (next==='settings') trigger.current=document.querySelector('header button[aria-label="Settings"]');
-    try { history.pushState({graphite:session,screen:next},''); } catch { /* Embedded local files can restrict history. */ }
-    setScreen(next);
+    if (!framed) try { history.pushState({graphite:session,screen:next},''); } catch { /* Local files can restrict history. */ }
+    show(next);
   }
   function back() {
-    if (history.state?.graphite===session && history.state.screen===screen) history.back();
-    else setScreen(screen==='settings'?null:'settings');
+    const before = screen==='settings'?null:'settings';
+    if (framed || history.state?.graphite!==session || history.state.screen!==screen) return show(before);
+    // The second half of a double tap must not go back twice.
+    if (late.current) return;
+    history.back();
+    // The browser answers with popstate. Should it not, the button still works.
+    late.current = setTimeout(()=>show(before),400);
   }
   return {screen,visit,back};
 }
 
 const display = (value,name)=>name==='calorieStep'?value+' kcal':name==='gramStep'?value+' g':value;
-function SettingRow({name,value,activate}) {
-  const {label,icon:Icon,color} = settings[name];
+function SettingRow({name,value,theme,activate}) {
+  const {label,icon:Icon,color} = about(name,theme);
   const toggle = typeof value==='boolean';
   return <button type="button" className="setting-row" onClick={activate} aria-label={label}
     role={toggle?'switch':undefined} aria-checked={toggle?value:undefined}
@@ -88,9 +102,9 @@ function SettingRow({name,value,activate}) {
   </button>;
 }
 
-function Choices({name,value,choose}) {
+function Choices({name,value,theme,choose}) {
   return <div className="sheet-scroll setting-picker">
-    <p>{settings[name].hint}</p>
+    <p>{about(name,theme).hint}</p>
     <div className="option-list">
       {choices[name].map(option=>
         <button key={option} aria-pressed={option===value} onClick={()=>choose(option)}>
@@ -123,18 +137,18 @@ export function SettingsPage({screen,visit,back,data,backup,save,restore,warning
       {groupsFor(preferences.sliders).map(([title,names])=><section className="setting-group" key={title} aria-label={title}>
         <h2>{title}</h2>
         <div className="surface">
-          {names.map(name=><SettingRow key={name} name={name} value={values[name]}
+          {names.map(name=><SettingRow key={name} name={name} value={values[name]} theme={preferences.theme}
             activate={()=>typeof values[name]==='boolean'?change(name,!values[name]):visit(name)}/>)}
         </div>
       </section>)}
       <p className="app-version">Graphite {APP_VERSION}</p>
     </div>
-    {screen!=='settings' && <Sheet key={screen} kind={screen==='microGoals'?'micros':screen} title={settings[screen].label} close={back}>
+    {screen!=='settings' && <Sheet key={screen} kind={screen==='microGoals'?'micros':screen} title={about(screen,preferences.theme).label} close={back}>
       {screen==='goals' ? <Goals goals={goals} save={next=>{save({goals:next},'Goals updated');back();}}/> :
        screen==='microGoals' ? <MicroTargets goals={microGoals} units={preferences.units} onCancel={back}
          onDone={next=>{save({microGoals:next},'Micronutrient targets updated');back();}}/> :
        screen==='privacy' ? <DataPrivacy data={data} backup={backup} save={save} restore={restore} close={back}/> :
-       <Choices name={screen} value={preferences[screen]} choose={value=>{change(screen,value);back();}}/>}
+       <Choices name={screen} value={preferences[screen]} theme={preferences.theme} choose={value=>{change(screen,value);back();}}/>}
     </Sheet>}
   </main>;
 }

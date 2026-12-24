@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {currentMeal, defaultPreferences, initialGoals, makeBackup, meals,
+import {existsSync} from 'node:fs';
+import {choices, currentMeal, defaultPreferences, initialGoals, makeBackup, meals,
   portionOf, preferencesFor, readBackup, readData, weekDates, weekOf, weekdays} from '../src/log.js';
 import {microGoal, micros} from '../src/nutrients.js';
 import {blankWorkout, validWorkout} from '../src/workout/store.js';
@@ -115,6 +116,30 @@ test('the Autoplay button is hidden and the theme is Graphite unless changed, an
   assert.equal(preferencesFor({autoUpdate:false}).autoUpdate,false);
   const {autoplay,theme,autoUpdate,...older}=data.preferences;
   assert.deepEqual(readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:older})),data);
+});
+
+test('a chosen theme is saved, goes along in a backup and is put on the page',async ()=>{
+  const on={...data,preferences:{...data.preferences,theme:'Highlighter'}};
+  assert.deepEqual(readBackup(makeBackup(on)),on);
+  assert.equal(preferencesFor({theme:'Highlighter'}).theme,'Highlighter');
+  // Every theme besides Graphite has a style sheet for the page and one for the Workout tab.
+  for (const name of choices.theme.slice(1).map(n=>n.toLowerCase())) {
+    for (const file of [`../src/${name}.css`,`../src/workout/${name}.css`]) assert.ok(existsSync(new URL(file,import.meta.url)),file);
+  }
+  const kept={}, bar={}, root={dataset:{}};
+  globalThis.localStorage={getItem:k=>kept[k]??null,setItem:(k,v)=>{kept[k]=v;},removeItem:k=>{delete kept[k];}};
+  globalThis.document={documentElement:root,querySelector:()=>({setAttribute:(k,v)=>{bar[k]=v;}})};
+  try {
+    const {showTheme}=await import('../src/theme.js');
+    showTheme('Highlighter');
+    assert.deepEqual([root.dataset.theme,kept['graphite.theme'],bar.content],['highlighter','highlighter','#ffffff']);
+    showTheme('Graphite');
+    assert.deepEqual([root.dataset.theme,kept['graphite.theme'],bar.content],['graphite','graphite','#09090b']);
+    // A full or blocked storage never stops the theme from showing.
+    globalThis.localStorage.setItem=()=>{throw new Error('full');};
+    showTheme('Highlighter');
+    assert.equal(root.dataset.theme,'highlighter');
+  } finally { delete globalThis.localStorage; delete globalThis.document; }
 });
 
 test('the message after an update tells what changed since the version this device had',()=>{

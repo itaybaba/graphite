@@ -5,6 +5,7 @@
 // one of the last release goes along unchanged, so a phone only fetches the page.
 //
 // `--again` replaces the files of the version that is out now, for a change that keeps its number.
+// `--tag v0.33b` names the release differently when the usual tag is taken.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -14,7 +15,8 @@ import { jdk, shell, signing } from './shell.mjs';
 import { version } from './version.mjs';
 
 const REPO = 'itaybaba/graphite', releases = process.env.GRAPHITE_RELEASES || `https://github.com/${REPO}/releases`;
-const out = resolve('dist/release'), tag = 'v' + version;
+const named = process.argv.indexOf('--tag');
+const out = resolve('dist/release'), tag = named > 0 ? process.argv[named + 1] : 'v' + version;
 const sum = bytes => createHash('sha256').update(bytes).digest('hex');
 const get = async url => { const r = await fetch(url); if (r.status === 404) return null; if (!r.ok) throw new Error(`${r.status} for ${url}`); return Buffer.from(await r.arrayBuffer()); };
 

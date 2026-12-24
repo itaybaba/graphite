@@ -14,7 +14,7 @@ export const choices = {
   meal: ['Automatic',...meals],
   units: ['Amount','US %DV'],
   startPage: ['Home','Food','Workout'],
-  theme: ['Graphite'],
+  theme: ['Graphite','Highlighter'],
   // Slider steps, in kcal and in grams.
   calorieStep: [5,10,25,50],
   gramStep: [1,5,10]

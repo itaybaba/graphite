@@ -90,7 +90,8 @@ export function Stack({name,parts,size,empty}) {
 }
 export function Ring({share,children}) {
   return <span className="w-ring"><svg viewBox="0 0 100 100" fill="none" aria-hidden="true"><circle cx="50" cy="50" r="46"/>
-    {share>0 && <circle className="on" cx="50" cy="50" r="46" pathLength="100" strokeDasharray={clamp(share)*100+' 100'} transform="rotate(-90 50 50)"/>}</svg><span>{children}</span></span>;
+    {share>0 && <g transform="rotate(-90 50 50)"><circle className="edge" cx="50" cy="50" r="46" pathLength="100" strokeDasharray={clamp(share)*100+.5+' 100'} transform="rotate(-.9 50 50)"/>
+      <circle className="on" cx="50" cy="50" r="46" pathLength="100" strokeDasharray={clamp(share)*100+' 100'}/></g>}</svg><span>{children}</span></span>;
 }
 // The days of this month under the first weekday of the app.
 export function Month({food,has,name,value,unit}) {
