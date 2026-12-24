@@ -380,10 +380,11 @@ div.gc {flex-direction:column;align-items:stretch}
 .di {height:44px;background:var(--soft);border:0;border-radius:30px;padding:0 14px;font-size:.875rem;font-weight:550;flex:none}
 
 /* workout */
-#dlg.wk {overflow:clip}
-.wk #body {padding-top:0;touch-action:pan-y}
+#dlg.wk {overflow:clip;touch-action:pan-y}
+/* a layer of its own, so that a swipe moves the drawn page and does not draw it again in each frame */
+.wk #body {padding-top:0;touch-action:pan-y;will-change:transform}
 /* the exercise next to this one, while it is swiped in or out */
-.pg {position:absolute;overflow:hidden;padding:0 var(--gutter) 30px;pointer-events:none}
+.pg {position:absolute;overflow:hidden;padding:0 var(--gutter) 30px;pointer-events:none;will-change:transform}
 .wk .hero {padding:0 0 12px}
 .wk .both .fig {height:215px}
 .wk.kb .hero {display:none}

@@ -33,7 +33,7 @@ function render() {
 const focusTab = key => ($(`#main ${key},#bar ${key}`) || $('#main [data-a=view],#main [data-a=plans]'))?.focus({ preventScroll: true });
 const keyFor = d => d && (d.k ? `[data-k="${d.k}"]` : d.s ? `[data-s="${d.s}"]` : d.r ? `[data-r="${d.r}"]` : d.pick ? `[data-pick="${CSS.escape(d.pick)}"]` : d.a ? `[data-a="${d.a}"]${d.v != null ? `[data-v="${CSS.escape(d.v)}"]` : ''}` : null);
 function draw(keep) {
-  closePop(); const s = top1(); if (!s) { const open = dlg.open; if (open) { wrap.append(toastEl); dlg.close(); } fresh(); render(); if (open && opener) focusTab(opener); return; }
+  still(); closePop(); const s = top1(); if (!s) { const open = dlg.open; if (open) { wrap.append(toastEl); dlg.close(); } fresh(); render(); if (open && opener) focusTab(opener); return; }
   const b = $('#body'), y = keep ? b.scrollTop : s.y || 0, key = keep && dlg.contains(root.activeElement) && keyFor(root.activeElement.dataset), r = s.fn(s.F);
   dlg.className = r.c || ''; $('#dh').innerHTML = r.head; b.innerHTML = r.h; $('#df').innerHTML = r.foot || ''; if (!dlg.open) dlg.showModal(); b.scrollTop = y; tint(); tickUI();
   const f = key && $(key, dlg) || (!keep || key) && $('#dt'); if (f) f.focus({ preventScroll: true }); fillHistory(); popNotes();
@@ -115,6 +115,8 @@ function logSet(j) {
   const from = e.id; if (nx !== r.i && top1()?.fn === workout) $('#body').scrollTop = 0; r.i = nx; if (rest > 0 && !done && !r.norest) r.rest = { until: Date.now() + rest * 1000, total: +rest, from, j }; else if (r.auto && !done) work();
   save(); refresh();
 }
+// The workout goes to another exercise. Drawing it is up to the caller.
+function turn(i) { if (S.run) S.run.work = null; W().i = i; if (S.run) save(); if (top1().fn === workout) { cur().key = null; top1().y = 0; } }
 const showAct = () => $('.act')?.scrollIntoView({ block: 'nearest' });
 function refresh() { render(); if (top1()?.fn === workout) { draw(true); showAct(); } }
 function tickUI() {
@@ -205,7 +207,7 @@ const A = {
   notes(v) { go(notesPage, { x: v }); }, addnote() { go(noteForm, { x: cur().x, d: today(), t: '', pop: false }); $('[data-k=t]').focus(); }, savenote() { const F = cur(); back(); commit('Note saved', () => { const l = S.notes[F.x] ??= []; l.unshift({ id: uid(), d: F.d || today(), t: F.t.trim(), at: Date.now(), ...(F.pop && { pop: true }) }); l.sort((a, b) => b.d.localeCompare(a.d)); }); }, delnote(v) { const x = cur().x; commit('Note deleted', () => { S.notes[x] = S.notes[x].filter(n => n.id !== v); }); },
 
   // workout
-  jump(v) { const r = W(); if (r.i === +v && top1().fn === workout) return; if (S.run) { S.run.work = null; } r.i = +v; if (S.run) save(); if (top1().fn === workout) { cur().key = null; top1().y = 0; draw(); if (S.run) showAct(); } else { back(); if (top1()?.fn !== workout) go(workout); } }, stats(v) { openDetail(v, 'h'); }, swaprun() { const e = now1(); if (e.sets.some(s => s.done)) return toast('This one already has logged sets. Untick them to swap it.'); openSwap(e.x, x => { e.x = x; e.sets = freshSets(x); cur().key = null; if (S.run) save(); draw(true); }); },
+  jump(v) { const r = W(); if (r.i === +v && top1().fn === workout) return; turn(+v); if (top1().fn === workout) arrive(); else { back(); if (top1()?.fn !== workout) go(workout); } }, stats(v) { openDetail(v, 'h'); }, swaprun() { const e = now1(); if (e.sets.some(s => s.done)) return toast('This one already has logged sets. Untick them to swap it.'); openSwap(e.x, x => { e.x = x; e.sets = freshSets(x); cur().key = null; if (S.run) save(); draw(true); }); },
   runmenu(v, el) { const e = ex(now1().x); menu(el, [['Add a Superset', 'runsuper', '', 'link'], ...(e.rt === 'wr' ? [['Edit available weights', 'gear', e.eq, 'bell']] : []), ['Instructions', 'info', e.id, 'info']]); },
   gear(v) { const g = gear(v); sheet(weightSheet, { eq: v, all: [...g.all], on: [...g.on] }, 'tall'); }, addw() { sh.F.add = true; drawSheet(); $('[data-k=nw]', sht).focus(); }, addwok() { const F = sh.F, w = val(F.nw); if (!w) return toast('Type a weight first.'); if (!F.all.includes(w)) F.all = [...F.all, w].sort((a, b) => a - b); if (!F.on.includes(w)) F.on.push(w); F.add = false; F.nw = ''; drawSheet(); }, allw() { const F = sh.F; F.on = F.on.length ? [] : [...F.all]; drawSheet(); }, savew() { const { eq, all, on } = sh.F; if (!on.length) return toast('Tick at least one weight.'); shut(); commit('Weights saved', () => { S.weights[eq] = { all, on: on.sort((a, b) => a - b) }; }); },
   startrun() { const F = cur(); begin(F.pre.ex, F.pre.i); F.pre = null; draw(true); }, logset() { const j = now1().sets.findIndex(s => !s.done); if (j >= 0) logSet(j); }, tick(v) { if (!S.run) return toast('Press Start workout first.'); const s = now1().sets[v]; if (!s.done) return logSet(+v); s.done = false; save(); refresh(); }, nextex() { const r = S.run, n = r.ex.length, o = Array.from({ length: n }, (_, q) => (r.i + 1 + q) % n).find(q => r.ex[q].sets.some(s => !s.done)); if (o === undefined) return go(endPage); A.jump(o); },
@@ -238,6 +240,7 @@ const ONCE = new Set(['logset', 'tick', 'workdone', 'skip', 'nextex', 'finish', 
 function twice(e, a) { const p = tapped, t = performance.now(); if (ONCE.has(a) && t - p.t < 350 && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 40) return true; tapped = { t, x: e.clientX, y: e.clientY }; return false; }
 $('#body').addEventListener('scroll', tint, { passive: true }); root.addEventListener('input', onField); root.addEventListener('change', onField);
 root.addEventListener('click', e => {
+  catchUp();
   const el = e.target.closest('[data-a]'), p = popEl, inside = p?.contains(e.target); if (p && !(inside && !el)) closePop();
   if (!el) { if (e.target === sht) shut(); return; } if (el.disabled || twice(e, el.dataset.a)) return; guest = false; A[el.dataset.a]?.(el.dataset.v, el, p);
 });
@@ -246,7 +249,7 @@ root.addEventListener('focusin', e => {
   if (d.r) { const had = F.key; if (had !== d.r) { F.key = d.r; F.fresh = true; } e.target.select(); if (!had) draw(true); $(`[data-r="${d.r}"]`)?.closest('[role=row]').scrollIntoView({ block: 'nearest' }); }
 });
 root.addEventListener('focusout', e => { if (e.target.dataset?.s) setTimeout(() => { if (top1()?.fn === dayForm && !root.activeElement?.dataset.s) { cur().at = ''; $('#df').innerHTML = ''; } }, 120); });
-root.addEventListener('pointerdown', e => { if (e.target.closest('.kp,.ap')) e.preventDefault(); const g = e.target.closest('[data-grip]'); if (g && e.button === 0) drag(g, e); const c = e.target.closest('.ch'); if (c) scrub(c, e); if (e.isPrimary && e.button === 0 && top1()?.fn === workout && !popEl && $('#body').contains(e.target)) swipe(e); });
+root.addEventListener('pointerdown', e => { const inBody = $('#body').contains(e.target) || (glide && e.target === dlg && e.clientY > $('#dh').getBoundingClientRect().bottom && e.clientY < $('#df').getBoundingClientRect().top); catchUp(); if (e.target.closest('.kp,.ap')) e.preventDefault(); const g = e.target.closest('[data-grip]'); if (g && e.button === 0) drag(g, e); const c = e.target.closest('.ch'); if (c) scrub(c, e); if (e.isPrimary && e.button === 0 && top1()?.fn === workout && !popEl && inBody) swipe(e); });
 root.addEventListener('mousedown', e => { if (e.target.closest('.kp,.ap')) e.preventDefault(); });
 root.addEventListener('pointermove', e => { const c = e.target.closest?.('.ch'); if (c) scrub(c, e); });
 function scrub(c, e) { const b = c.getBoundingClientRect(), x = (e.clientX - b.left) / b.width * 366, p = c.dataset.pts.split(',').map(Number), i = p.reduce((m, q, j) => Math.abs(q - x) < Math.abs(p[m] - x) ? j : m, 0), F = cur(); if (F.pt !== i) { F.pt = i; draw(true); } }
@@ -291,27 +294,57 @@ root.addEventListener('keydown', e => { const g = e.target.closest?.('[data-grip
 
 // ---------- swiping between exercises ----------
 // While the finger moves, the exercise on that side is drawn next to this one and comes along. Nothing changes until the finger lets go.
+// Then both pages glide on at the speed of the finger and slow down into place. The workout has already moved on by then, but #body is
+// only drawn again once they have arrived, or on the next touch: drawing takes time, and the glide would start with a hitch.
+let glide = null; // { x, v: place and speed after t ms, pages: [[element, place next to the one that arrives]], runs, side, w, late: #body still has the exercise before }
+const shift = (el, x) => { el.style.transform = `translateX(${x}px)`; };
+const since = () => +glide.runs[0].currentTime || 0;
+// A spring without a bounce. A faster finger gets a stiffer one, so its speed is kept and the page still does not run past its place.
+function spring(x, v) { const k = clamp(x ? -v / x : 0, .021, .05), c = v + k * x; return { x: t => (x + c * t) * Math.exp(-k * t), v: t => (c - k * (x + c * t)) * Math.exp(-k * t) }; }
+function fly(g, t = 0) {
+  const at = []; for (let i = 0; i < 60; i++) { const x = g.x(i * 1000 / 60); at.push(x); if (i && Math.abs(x) < .2) break; } at.push(0);
+  g.runs = g.pages.map(([el, off]) => { el.style.transform = ''; const a = el.animate(at.map(x => ({ transform: `translateX(${x + off}px)` })), { duration: (at.length - 1) * 1000 / 60, fill: 'forwards' }); a.currentTime = t; return a; });
+  glide = g; g.runs[0].onfinish = () => { if (glide === g) { if (g.late) arrive(); else still(); } };
+}
+function still() { const g = glide, b = $('#body'); if (!g) return; glide = null; b.inert = false; g.runs.forEach(a => a.cancel()); g.pages.forEach(([el]) => el !== b && el.remove()); }
+function arrive() { draw(); if (S.run) showAct(); }
+// A touch while the pages still move: #body gets its exercise now, so the touch lands on the right one, and the glide goes on.
+function catchUp() {
+  const g = glide, b = $('#body'); if (!g?.late) return; const t = since(), y = b.scrollTop, pg = g.pages.find(p => p[0] !== b)[0];
+  glide = null; g.runs.forEach(a => a.cancel()); b.inert = false; pg.replaceChildren(...b.childNodes); pg.scrollTop = y; arrive(); if (top1()?.fn !== workout) return pg.remove();
+  fly({ x: g.x, v: g.v, w: g.w, pages: [[b, 0], [pg, -g.side * g.w]] }, t);
+}
 function swipe(e) {
-  const r = W(), b = $('#body'), at = r.i, id = e.pointerId, y0 = e.clientY; let x0 = e.clientX, on = false, dx = 0, w = 0, side = 0, pg = null, last = [[e.timeStamp, x0]]; if (r.ex.length < 2) return;
-  const put = (el, x) => { el.style.transform = `translateX(${x}px)`; };
-  const aim = s => { if (s === side) return; pg?.remove(); pg = null; side = s; if (!r.ex[at + s]) return; pg = document.createElement('div'); pg.className = 'pg'; pg.inert = true; const now = r.i; try { r.i = at + s; pg.innerHTML = workout(cur()).h; } finally { r.i = now; } pg.style.cssText = `top:${b.offsetTop}px;left:${b.offsetLeft}px;width:${b.offsetWidth}px;height:${b.offsetHeight}px`; b.after(pg); };
+  const r = W(), b = $('#body'), at = r.i, id = e.pointerId, y0 = e.clientY; let x0 = e.clientX, on = false, dx = 0, w = 0, side = 0, pg = null, old = [], rest = null, raf = 0, last = [[e.timeStamp, x0]]; if (r.ex.length < 2) return;
+  // What was left of the glide before this swipe runs out under the finger, so a second swipe starts without a jump.
+  const left = () => rest ? rest.x(performance.now() - rest.t0) : 0;
+  const show = () => { cancelAnimationFrame(raf); const l = left(), x = dx + l; shift(b, x); for (const [el, off] of old) shift(el, x + off); if (pg) shift(pg, x + side * w); if (Math.abs(l) > .2) raf = requestAnimationFrame(show); else rest = null; };
+  const aim = s => {
+    if (s === side) return; pg?.remove(); pg = null; side = s; if (!r.ex[at + s]) return; pg = document.createElement('div'); pg.className = 'pg'; pg.inert = true; const now = r.i; try { r.i = at + s; pg.innerHTML = workout(cur()).h; } finally { r.i = now; }
+    const d = dlg.getBoundingClientRect(), h = b.offsetHeight; pg.style.cssText = `top:${$('#dh').getBoundingClientRect().bottom - d.top}px;left:${b.offsetLeft}px;width:${w}px;height:${b.getBoundingClientRect().height || h}px`; b.after(pg);
+    // At the same height as showAct will leave it.
+    const act = S.run && $('.act', pg); if (act) pg.scrollTop = Math.max(0, act.getBoundingClientRect().bottom - pg.getBoundingClientRect().bottom);
+  };
   const move = v => {
     if (v.pointerId !== id) return; const mx = v.clientX - x0, my = v.clientY - y0;
-    if (!on) { if (Math.hypot(mx, my) < 10) return; if (Math.abs(mx) < Math.abs(my) * 1.2) return end(v); on = true; x0 = v.clientX; w = b.offsetWidth; b.getAnimations().forEach(a => a.finish()); try { b.setPointerCapture(id); } catch { /* a scripted pointer */ } }
-    dx = v.clientX - x0; if (dx) aim(dx < 0 ? 1 : -1); if (!pg) dx *= .2; put(b, dx); if (pg) put(pg, dx + side * w); last = [...last.filter(q => v.timeStamp - q[0] < 110), [v.timeStamp, v.clientX]];
+    if (!on) {
+      if (Math.hypot(mx, my) < 10) return; if (Math.abs(mx) <= Math.abs(my)) return end(v); on = true; x0 = v.clientX; w = b.offsetWidth; try { b.setPointerCapture(id); } catch { /* a scripted pointer */ }
+      if (glide) { const g = glide, t = since(); rest = { ...g, t0: performance.now() - t }; old = g.pages.filter(p => p[0] !== b); glide = null; g.runs.forEach(a => a.cancel()); }
+    }
+    dx = v.clientX - x0; if (dx) aim(dx < 0 ? 1 : -1); if (!pg) dx *= .2; show(); last = [...last.filter(q => v.timeStamp - q[0] < 110), [v.timeStamp, v.clientX]];
   };
-  const still = v => { if (on && v.cancelable) v.preventDefault(); };
+  const hold = v => { if (on && v.cancelable) v.preventDefault(); };
   function end(v) {
-    if (v.pointerId !== id) return; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); b.removeEventListener('touchmove', still); if (!on) return;
-    const q = last[0], z = last.at(-1), speed = z[0] > q[0] && v.timeStamp - z[0] < 80 ? (z[1] - q[1]) / (z[0] - q[0]) : 0, far = -side * dx, fast = -side * speed; b.style.transform = '';
+    if (v.pointerId !== id) return; removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end); dlg.removeEventListener('touchmove', hold); if (!on) return;
+    cancelAnimationFrame(raf); const q = last[0], z = last.at(-1), speed = z[0] > q[0] && v.timeStamp - z[0] < 80 ? (z[1] - q[1]) / (z[0] - q[0]) : 0, far = -side * dx, fast = -side * speed, x = dx + left(), go = (pg ? speed : speed * .2) + (rest ? rest.v(performance.now() - rest.t0) : 0);
+    b.style.transform = ''; old.forEach(([el]) => el.remove());
     // A timer may have moved the workout on, or a page opened, while the finger was down. Then this swipe does nothing.
-    const ok = v.type === 'pointerup' && pg && top1()?.fn === workout && !sht.open && W() === r && r.i === at && fast > -.2 && (far > w * .3 || (far > 20 && fast > .3));
-    if (ok) { const y = b.scrollTop; pg.replaceChildren(...b.childNodes); pg.scrollTop = y; guest = false; A.jump(at + side); }
-    if (wrap.classList.contains('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches) return pg?.remove();
-    const run = (el, from, to) => el.animate([{ transform: `translateX(${from}px)` }, { transform: `translateX(${to}px)` }], { duration: 230, easing: 'cubic-bezier(.22,.8,.3,1)' }), old = pg;
-    run(b, ok ? dx + side * w : dx, 0); if (old) { const a = ok ? run(old, dx, -side * w) : run(old, dx + side * w, side * w); a.onfinish = a.oncancel = () => old.remove(); }
+    const mine = top1()?.fn === workout && !sht.open && W() === r && r.i === at, ok = v.type === 'pointerup' && pg && mine && fast > -.2 && (far > w * .3 || (far > 20 && fast > .3));
+    if (ok) { guest = false; turn(at + side); }
+    if (!mine || wrap.classList.contains('calm') || matchMedia('(prefers-reduced-motion:reduce)').matches) { pg?.remove(); if (ok) arrive(); return; }
+    b.inert = !!ok; fly({ ...spring(ok ? x + side * w : x, go), side, w, late: !!ok, pages: [[b, ok ? -side * w : 0], ...(pg ? [[pg, ok ? 0 : side * w]] : [])] });
   }
-  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end); b.addEventListener('touchmove', still, { passive: false });
+  addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end); dlg.addEventListener('touchmove', hold, { passive: false });
 }
 
 // ---------- inside the app ----------

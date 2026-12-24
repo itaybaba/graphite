@@ -2,6 +2,7 @@
 // Every new version gets an entry here: a test compares the first one with package.json. A version that is released
 // again gets another one, with a letter: 0.32b.
 export const news = [
+  ['0.33c', ['Swiping between exercises in a workout is smooth now.']],
   ['0.33b', ['A second theme, Highlighter: white, with yellow marker strokes. You find it in Settings, under App.', 'Settings could get stuck open when you tapped Back. Fixed.']],
   ['0.32b', ['You can turn automatic updates off in Settings, under App. Graphite then asks before it updates.']],
   ['0.32', ['A message now tells you when Graphite has an update, and what is new in it.']]
