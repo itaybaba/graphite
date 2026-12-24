@@ -18,25 +18,28 @@ export const foodViews = {
     return <Num size={size} value={left==null?null:past?show(-left):beside(left,goal)} unit={unitOf(of.key)} name={(past?of.key+' over':name)+' today'} note={(past?'goal ':'of ')+goalOf(food,of.key)}/>;
   },
   level({food,of,size,name}) {
+    if (of.look==='ring' && size[1]===2) return foodViews.ring({food,of,name});
     const value = food.amount(of.key,food.today), goal = food.goal(of.key), share = clamp(value/goal)*100+'%';
     return <><i className={size[0]>size[1]?'level across':'level'} style={size[0]>size[1]?{width:share}:{height:share}}/>
       <Num size={size} value={value==null?null:beside(value,goal)} unit={unitOf(of.key)} name={name} note={'of '+goalOf(food,of.key)}/></>;
   },
-  ring({food,of}) {
+  // The ring is a look of level, and dots a look of lately: neither is a widget of its own.
+  ring({food,of,name}) {
     const value = food.amount(of.key,food.today), goal = food.goal(of.key);
-    return <><Ring share={value/goal}><Figure value={value==null?null:percent(value/goal*100)}/><span className="w-note">of {goalOf(food,of.key)}</span></Ring><Name>{of.key+' today'}</Name></>;
+    return <><Ring share={value/goal}><Figure value={value==null?null:percent(value/goal*100)}/><span className="w-note">of {goalOf(food,of.key)}</span></Ring><Name>{name}</Name></>;
   },
-  week({food,of,name}) {
-    return <Chart value={daily(food,of.key,food.amount(of.key,food.today))} unit={unitOf(of.key)} when="today" name={name}><Bars points={byDay(food,of.key,7)} mark={food.goal(of.key)}/></Chart>;
+  lately({food,of,size,name}) {
+    if (of.days>7 && size[0]===2) return foodViews.dots({food,of,name});
+    return <Chart value={daily(food,of.key,food.amount(of.key,food.today))} unit={unitOf(of.key)} when="today" name={name}><Bars points={byDay(food,of.key,of.days)} mark={food.goal(of.key)}/></Chart>;
   },
-  month({food,of,name}) {
+  dots({food,of,name}) {
     const goal = food.goal(of.key), days = byDay(food,of.key,30), known = days.filter(d=>d.value!=null).length;
     return <Chart value={known} unit={known===1?'day':'days'} when="logged" name={name}><span className="dots">
       {days.map(d=><i key={d.day} className={(d.value===0?'zero':'')+(d.now?' now':'')}>{d.value>0 && <b style={{scale:String(Math.max(.22,Math.sqrt(clamp(d.value/goal))))}}/>}</i>)}</span></Chart>;
   },
   average({food,of,size,name}) {
-    const {value,days} = food.average(of.key,food.finished(7));
-    return <Num size={size} value={daily(food,of.key,value)} unit={unitOf(of.key)} name={name} period="7 days" note={days && days<7?days+' logged':undefined}/>;
+    const {value,days} = food.average(of.key,food.finished(of.days));
+    return <Num size={size} value={daily(food,of.key,value)} unit={unitOf(of.key)} name={name} period={of.days+' days'} note={days && days<of.days?days+' logged':undefined}/>;
   },
   streak({food,of,size,name}) {
     const n = food.streak(of.key);
@@ -48,9 +51,9 @@ export const foodViews = {
   },
   topFoods({food,of,size,name}) {
     // In the narrow list the unit is said once, so the names keep their room.
-    const unit = unitOf(of.key), narrow = size[0]===2, known = food.recent(7).filter(f=>f[of.key]!=null).length;
-    return <List size={size} name={name} when={narrow?unit+', 7 days':'7 days'} empty={nothing(food,known || !food.recent(7).length?'None in 7 days':'No amounts in 7 days')}
-      rows={food.top(of.key,7).map(f=>({name:f.name,value:amountOf(f.value,narrow?'':unit)}))}/>;
+    const unit = unitOf(of.key), narrow = size[0]===2, known = food.recent(of.days).filter(f=>f[of.key]!=null).length, when = of.days===1?'today':of.days+' days', none = of.days===1?'today':'in '+when;
+    return <List size={size} name={name} when={narrow?unit+', '+when:when} empty={nothing(food,known || !food.recent(of.days).length?'None '+none:'No amounts '+none)}
+      rows={food.top(of.key,of.days).map(f=>({name:f.name,value:amountOf(f.value,narrow?'':unit)}))}/>;
   },
   trend({food,of,size,name}) {
     const points = food.weekly(of.key,12).map(value=>({value}));
@@ -109,13 +112,13 @@ export const foodViews = {
   },
   foodStreak({food,size,name}) { const n = food.logStreak(); return <Num size={size} value={n} unit={n===1?'day':'days'} name={name} small="Food streak"/>; },
   entries({food,size,name}) { const n = food.itemsOn(food.today).length; return <Num size={size} value={n} name={name} small="Foods today"/>; },
-  mealShare({food,name}) {
-    const parts = food.mealSplit(7), shares = parts && percents(parts.map(part=>part.value));
+  mealShare({food,of,name}) {
+    const parts = food.mealSplit(of.days), shares = parts && percents(parts.map(part=>part.value));
     return <><span className="w-plot"><Lanes rows={meals.map((meal,i)=>({name:meal,value:parts?.[i].value,text:shares?shares[i]:'—'}))}/></span><Name>{name}</Name></>;
   },
   mealAmount({food,of,size,name}) {
     const value = food.mealAmount(of.key,of.meal);
-    return <Num size={size} value={value==null?null:show(value)} unit={unitOf(of.key)} name={name} small={of.meal+(of.key==='Calories'?' today':' '+of.key.toLowerCase()+' today')} period={value!=null?'today':food.mealItems(of.meal).length?'not entered':'not logged'}/>;
+    return <Num size={size} value={value==null?null:show(value)} unit={unitOf(of.key)} name={name} small={of.key==='Calories'?of.meal+' today':name} period={value!=null?'today':food.mealItems(of.meal).length?'not entered':'not logged'}/>;
   },
   mealList:({food,of,size,name})=><List size={size} name={name} empty="Nothing logged today" when={amountOf(food.mealAmount('Calories',of.meal),'kcal')} rows={[...food.mealItems(of.meal)].reverse().map(f=>({name:f.name,value:show(f.Calories)+' kcal'}))}/>,
   mealMacros({food,of,size,name}) {

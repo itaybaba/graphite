@@ -2,7 +2,7 @@
 import {useEffect, useState} from 'react';
 import {dayName, shift, weekdays} from '../log.js';
 import {GROUPS, MUS} from '../workout/store.js';
-import {measures} from './catalog.js';
+import {measures} from './options.js';
 import {range} from './figures.js';
 import {exact} from './sums.js';
 import {show, typed, beside, count, amountOf, ago, weekday, letter, date, duration, percent, percents, clamp, Name, Figure, Title, Num, Facts, Chart, Bars, Line, Lanes, List, Ring, Month, Body, boxes, spots, spotBox, levels, noTraining, noneIn} from './pieces.jsx';
@@ -36,9 +36,9 @@ const setText = set=>set.w?typed(set.w)+' kg'+(set.r!=null?' × '+typed(set.r):'
 const whole = n=>n>0 && n<.5?'<1':show(Math.round(n));
 const planned = e=>{ const sets = e.sets.filter(s=>s.t!=='W'), r = sets[0]?.r; return !sets.length && e.sets.length?count(e.sets.length,'warm-up'):sets.length+(r && sets.every(s=>s.r===r)?' × '+r:sets.length===1?' set':' sets'); };
 export const trainingViews = {
-  totalWeek:({train,of,size,name})=><Total of={of} size={size} name={name} small={brief(of)+', week'} value={known(train,train.thisWeek(of.measure))}/>,
-  totalMonth:({train,of,size,name})=><Total of={of} size={size} name={name} small={brief(of)+', month'} value={known(train,train.thisMonth(of.measure))}/>,
-  totalEver:({train,of,size,name})=><Total of={of} size={size} name={name} value={known(train,train.ever(of.measure))}/>,
+  total:({train,of,size,name})=><Total of={of} size={size} name={name} small={brief(of)+', '+of.span.replace('ever','in all')}
+    value={known(train,of.span==='week'?train.thisWeek(of.measure):of.span==='month'?train.thisMonth(of.measure):of.span==='year'?train.total(of.measure,train.today.slice(0,4)+'-01-01'):train.ever(of.measure))}/>,
+  totalChart:props=>trainingViews[{days:'totalDays',weeks:'totalWeeks',year:'totalYear'}[props.of.span]](props),
   totalDays({train,of,name}) {
     const list = train.days(of.measure,7).map(d=>({...d,value:from(train,d.day,d.value)})), [value,unit] = measure(of.measure,list.at(-1).value);
     return <Chart value={value} unit={unit} when="today" name={name}><Bars least={of.measure==='workouts'?2:0} points={list.map(d=>({value:d.value,now:d.day===train.today,label:letter(d.day)}))}/></Chart>;
@@ -60,6 +60,7 @@ export const trainingViews = {
     return <Chart value={value} unit={unit} when={train.today.slice(0,4)} name={name}><Bars points={list.map(m=>({value:m.later?null:from(train,m.day.slice(0,8)+'31',m.value),now:m.day.slice(0,7)===train.today.slice(0,7),label:dayName(m.day,{month:'narrow'})}))}/></Chart>;
   },
   // The sets of a muscle are the ones it is the main muscle of. When it only helped, a 0 says it counts main sets.
+  muscleWeek:props=>props.size[1]===2?trainingViews.muscleSpot(props):trainingViews[props.of.measure==='volume'?'muscleVolume':'muscleSets'](props),
   muscleSets({train,of,size,name}) {
     const muscle = train.muscle(of.muscle), n = known(train,muscle.sets()), main = n===0 && muscle.helped(train.week);
     return <Num size={size} value={n==null?null:show(n)} unit={size[0]===1?undefined:n===1?'set':'sets'} name={MUS[of.muscle]+(main?', main sets':'')+' this week'} small={MUS[of.muscle]+(main?' main':'')+' sets, week'}/>;
@@ -80,8 +81,8 @@ export const trainingViews = {
     return <Num size={size} value={value} name={MUS[of.muscle]+' share of week, with helper sets'}/>;
   },
   muscleSpot({train,of}) {
-    const muscle = train.muscle(of.muscle), n = known(train,muscle.sets()), main = !n && muscle.helped(train.week)?'main set':'set';
-    return <><Body side={spots[of.muscle][0]} box={spotBox(of.muscle)} lit={{[of.muscle]:n?3:'none'}}/><span className="w-foot over"><Name>{MUS[of.muscle]}</Name><span className="w-note">{n==null?'No workouts yet':count(n,main)+(main==='set'?' this week':', week')}</span></span></>;
+    const muscle = train.muscle(of.muscle), n = known(train,muscle.sets()), main = !n && muscle.helped(train.week)?'main set':'set', kg = of.measure==='volume' && n?muscle.volume():null;
+    return <><Body side={spots[of.muscle][0]} box={spotBox(of.muscle)} lit={{[of.muscle]:n?3:'none'}}/><span className="w-foot over"><Name>{MUS[of.muscle]}</Name><span className="w-note">{n==null?'No workouts yet':(kg==null?count(n,main):kilos(kg)+' kg')+(main==='set'?' this week':', week')}</span></span></>;
   },
   muscleVolume({train,of,size,name}) {
     const muscle = train.muscle(of.muscle), n = known(train,muscle.volume()), main = n===0 && muscle.helped(train.week);
@@ -145,9 +146,9 @@ export const trainingViews = {
     return <><span className="bodies" role="img" aria-label={Object.keys(lit).length?'Trained: '+Object.keys(lit).map(m=>MUS[m]).join(', '):noneIn(train,of.days,noTraining)}><Body side="front" box={boxes.front} lit={lit}/><Body side="back" box={boxes.back} lit={lit}/></span><Name>{name}</Name></>;
   },
   muscleDue:({train,size,name})=><List size={size} name={name} empty={train.first?'No muscles trained yet':noTraining} rows={train.due().map(m=>({name:m.name,value:size[0]===2 && m.days?m.days+'d':ago(m.days)}))}/>,
-  groupSplit({train,size,name}) {
-    const parts = train.shares(7), rows = GROUPS.map(([group,list])=>({name:group,value:list.reduce((n,m)=>n+(parts[m]||0),0)})).filter(g=>g.value>0).sort((a,b)=>b.value-a.value);
-    if (!rows.length) return <List size={size} name={name} rows={[]} empty={noneIn(train,7,noTraining)}/>;
+  groupSplit({train,of,size,name}) {
+    const parts = train.shares(of.days), rows = GROUPS.map(([group,list])=>({name:group,value:list.reduce((n,m)=>n+(parts[m]||0),0)})).filter(g=>g.value>0).sort((a,b)=>b.value-a.value);
+    if (!rows.length) return <List size={size} name={name} rows={[]} empty={noneIn(train,of.days,noTraining)}/>;
     const texts = percents(rows.map(g=>g.value)), shown = size[1]>2?7:4;
     return <><span className="w-plot"><Lanes rows={rows.slice(0,shown).map((g,i)=>({...g,text:texts[i]}))}/></span><span className="w-foot"><Name>{name}</Name>{rows.length>shown && <span className="w-note">+{rows.length-shown} more</span>}</span></>;
   },

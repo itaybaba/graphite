@@ -112,7 +112,10 @@ export function makeTraining(S,exerciseOf,today,weekStart) {
     return null;
   }
   return {
-    S, ex, today, weekStart, log, first, week, weeks, plan, sessions, doneAs, doneToday, planned, planToday:()=>planned(today),
+    S, ex, today, weekStart, log, facts, between, first,
+    // Every exercise that was done: its id, what it is, and its sessions, oldest first. Warm-ups are left out.
+    done:once(()=>[...byExercise()].map(([id,sessions])=>({id,e:ex(id),name:ex(id).name,sessions}))),
+    week, weeks, plan, sessions, doneAs, doneToday, planned, planToday:()=>planned(today),
     total, thisWeek:measure=>total(measure,week), thisMonth:measure=>total(measure,today.slice(0,8)+'01'),
     ever:measure=>first?total(measure,first):0,
     days:(measure,n)=>range(today,n).map(day=>({day,value:total(measure,day,day)})),

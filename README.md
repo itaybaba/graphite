@@ -27,11 +27,11 @@ This makes `dist/index.html`, the whole app in one file. Open it in a modern bro
 - Turn on “Save to my foods” when you log a food to use it again later. The **Soon** tab is empty for now and is kept for a future feature.
 - Quick Add shows Saved foods and Recent when available. Tap a name to adjust servings or the plus to add the listed portion immediately. Recent contains up to 20 distinct named foods you have logged.
 - On the serving screen, tap the number to enter a custom amount. The plus and minus buttons adjust by half a serving. The macro preview and total calories reflect the selected amount. Editing “Nutrition per serving” here affects this log entry only.
-- Home is blank until you tap **Design your home screen**. There are 900 widgets to choose from, for food, vitamins, minerals, muscles and lifts, and you can add, move, resize and remove them. Every change is saved as you make it, and your Home is part of backups and of the copy on the Graphite server.
+- Home is blank until you tap **Design your home screen**. There are 900 different widgets to choose from. Many have a setting, such as the nutrient, muscle, exercise, meal or number of days, that you can change at any time. You can add, move, resize and remove them. Every change is saved as you make it, and your Home is part of backups and of the copy on the Graphite server.
 
 ## Workout
 
-The Workout tab starts empty. Tap **Add plan** to add training days and exercises, then start a workout to log your sets. Tap a day to open it, and Back to return to the plan. During a workout, swipe left or right to move between exercises. A running workout and its timers keep going while you use the other tabs. Workouts are saved on their own, apart from the food log. Every note keeps its date and time and stays with its exercise. When you add one you can tick **Pop-up note**: it then shows by itself in every later workout that reaches that exercise, until you delete it.
+The Workout tab starts empty. Tap **Add plan** to add training days and exercises, then start a workout to log your sets. Tap a day to open it, and Back to return to the plan. During a workout, swipe left or right to move between exercises. A running workout and its timers keep going while you use the other tabs. When you end it, its weights and reps and the exercises you added go into that day of your plan. Workouts are saved on their own, apart from the food log. Every note keeps its date and time and stays with its exercise. When you add one you can tick **Pop-up note**: it then shows by itself in every later workout that reaches that exercise, until you delete it.
 
 ### Plan files
 
@@ -109,6 +109,8 @@ Every build carries an id (`<meta name="graphite-build">`, a hash of the page). 
 - Download backup lets you choose where the file goes; Restore from backup lets you pick it.
 - To use it with the server on your computer, start the server with `--lan`, then in Settings → Data & privacy enter the `Phone` address the server prints. On the same network, changes go both ways, and when a newer `index.html` is put next to the server the phone fetches it and offers it, without a new APK.
 - Build it with `npm run apk` (`node build-apk.mjs`). It needs the Android SDK (platform 35 and build-tools) and a JDK, not Gradle. `--debug` makes a build whose page can be inspected from a computer.
+- It keeps itself up to date from this repository's releases, looked up when the app is opened or comes back, at most every half hour. Nearly every update is only a new page: it is fetched in the background and loaded as described under Updates. A new APK is needed only when the Android shell itself changed. Then the app fetches that too and shows an Install button; the first time, Android asks to allow Graphite to install apps, and Google Play Protect may offer to scan it. Everything it takes has to be signed with the app's own key. A page that fails to start three times is dropped and the built-in one comes back.
+- Make a release with `npm run release -- --publish notes.md` after raising the version. It writes `update.json`, the page and the APK to `dist/release` and puts them on GitHub. The APK is built again only when something in `android/` or `build-apk.mjs` changed; otherwise the last one goes along unchanged.
 - The APK is signed with a key made on the first build and kept in `~/Graphite/signing`. Android installs a new version over the old one, keeping the data, only when it is signed with the same key, so keep that folder.
 
 ## Speed

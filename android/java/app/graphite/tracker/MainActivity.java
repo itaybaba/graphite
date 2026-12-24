@@ -8,6 +8,7 @@ import android.graphics.Insets;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.HapticFeedbackConstants;
 import android.view.KeyEvent;
@@ -31,7 +32,6 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -49,13 +49,13 @@ import java.util.concurrent.Executors;
  *
  * The page is inside the app, so it opens with no network. The app gives the page what a browser cannot: storage that
  * is on disk at once (Store), requests to the Graphite server on the home network, a place to save a backup file, and
- * the phone's Back button. Nothing but the page itself is ever loaded into the WebView.
+ * the phone's Back button. Updater keeps it up to date. Nothing but the page itself is ever loaded into the WebView.
  */
 public class MainActivity extends Activity {
     private static final String TAG = "Graphite";
     private static final String HOST = "appassets.androidplatform.net";
     private static final String HOME = "https://" + HOST + "/";
-    private static final int PICK = 1, SAVE = 2;
+    private static final int PICK = 1, SAVE = 2, ALLOW = 3;
     private static final int BACKGROUND = 0xFF09090B;
     /** What the page may do: run its own inline code and styles, show its own pictures. No network at all. */
     private static final String RULES = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
 
     private WebView web;
     private Store store;
-    private File pageDir;
+    private Updater updater;
     private ValueCallback<Uri[]> picking;
     private String saving;
     private final ExecutorService net = Executors.newCachedThreadPool();
@@ -73,8 +73,8 @@ public class MainActivity extends Activity {
         super.onCreate(saved);
         // First of all: start reading the data, so it is in memory by the time the page asks for it.
         store = new Store(new File(getFilesDir(), "store"));
-        pageDir = new File(getNoBackupFilesDir(), "app");
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
+        updater = new Updater(this, debug ? getIntent().getStringExtra("releases") : null, this::tell);
         if (debug) WebView.setWebContentsDebuggingEnabled(true);
 
         web = new WebView(this);
@@ -123,24 +123,6 @@ public class MainActivity extends Activity {
 
     // ---------- the page ----------
 
-    /** A newer page fetched from the server, if it belongs to this version of the app. Otherwise the one built in. */
-    private File fetchedPage() {
-        File page = new File(pageDir, "index.html"), note = new File(pageDir, "note");
-        if (!page.isFile() || !note.isFile()) return null;
-        try {
-            String[] l = Store.text(note).split("\n");
-            if (l.length >= 3 && l[2].equals(String.valueOf(BuildInfo.VERSION_CODE)) && Long.parseLong(l[1]) > BuildInfo.BUILT) return page;
-        } catch (IOException | RuntimeException e) { Log.w(TAG, "page note", e); }
-        // From an older version of the app, or unreadable: the built-in page is the newer one.
-        page.delete(); note.delete();
-        return null;
-    }
-    private long pageTime() {
-        File note = new File(pageDir, "note");
-        try { if (fetchedPage() != null) return Long.parseLong(Store.text(note).split("\n")[1]); } catch (IOException | RuntimeException e) { Log.w(TAG, "page time", e); }
-        return BuildInfo.BUILT;
-    }
-
     private static WebResourceResponse answer(int code, String reason, InputStream body) {
         Map<String, String> head = new HashMap<>();
         head.put("Cache-Control", "no-store");
@@ -160,7 +142,7 @@ public class MainActivity extends Activity {
             String path = u.getPath();
             if (path != null && !path.equals("/") && !path.equals("/index.html")) return nothing(404, "Not Found");
             try {
-                File fetched = fetchedPage();
+                File fetched = updater.pageToShow();
                 return answer(200, "OK", fetched != null ? new FileInputStream(fetched) : getAssets().open("index.html"));
             } catch (IOException e) {
                 Log.e(TAG, "page", e);
@@ -206,6 +188,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == ALLOW) { updater.install(); return; }
         Uri uri = result == RESULT_OK && data != null ? data.getData() : null;
         if (request == PICK) {
             if (picking != null) picking.onReceiveValue(uri == null ? null : new Uri[]{uri});
@@ -252,6 +235,7 @@ public class MainActivity extends Activity {
 
     // ---------- leaving ----------
 
+    @Override protected void onResume() { super.onResume(); updater.check(); }
     @Override protected void onPause() { super.onPause(); store.flush(); }
     @Override protected void onStop() { super.onStop(); store.flush(); }
     @Override protected void onDestroy() {
@@ -314,6 +298,20 @@ public class MainActivity extends Activity {
             });
         }
 
+        /** The first screen is drawn, so this version of the page works. */
+        @JavascriptInterface public void started() { updater.started(); }
+        /** The build of a newer page and the version of a newer app that are ready, as JSON. */
+        @JavascriptInterface public String waiting() { return updater.waiting(); }
+        /** Install the newer app. The first time, Android wants the person to allow that in its settings. */
+        @JavascriptInterface public void install() {
+            runOnUiThread(() -> {
+                store.flush();
+                if (updater.allowed()) { updater.install(); return; }
+                try { startActivityForResult(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName())), ALLOW); }
+                catch (ActivityNotFoundException e) { Log.w(TAG, "allow", e); }
+            });
+        }
+
         /** The server has another version of the page. Take it if it is newer than the one in use, then tell the page. */
         @JavascriptInterface public void update(String base, String build, String built) {
             if (!build.matches("[\\w-]{1,40}") || !base.matches("(?i)https?://[^/]+")) return;
@@ -321,24 +319,14 @@ public class MainActivity extends Activity {
                 HttpURLConnection c = null;
                 try {
                     long time = (long) Double.parseDouble(built);
-                    if (time <= pageTime()) return;
+                    if (!updater.isNewer(build, time)) return;
                     c = (HttpURLConnection) new URL(base + "/").openConnection();
                     c.setConnectTimeout(5000);
                     c.setReadTimeout(30000);
                     c.setUseCaches(false);
                     c.setInstanceFollowRedirects(false);
                     if (c.getResponseCode() != 200) return;
-                    String html;
-                    try (InputStream in = c.getInputStream()) { html = read(in, 16 << 20); }
-                    // It has to be the Graphite page, whole, and the version that was announced.
-                    if (!html.contains("<meta name=\"graphite-build\" content=\"" + build + "\">") || !html.contains("<title>Graphite") || !html.trim().endsWith("</html>")) return;
-                    pageDir.mkdirs();
-                    File tmp = new File(pageDir, "index.html.tmp"), page = new File(pageDir, "index.html"), note = new File(pageDir, "note");
-                    note.delete();
-                    try (FileOutputStream out = new FileOutputStream(tmp)) { out.write(html.getBytes(StandardCharsets.UTF_8)); out.getFD().sync(); }
-                    if (!tmp.renameTo(page)) return;
-                    try (FileOutputStream out = new FileOutputStream(note)) { out.write((build + "\n" + time + "\n" + BuildInfo.VERSION_CODE + "\n").getBytes(StandardCharsets.UTF_8)); out.getFD().sync(); }
-                    tell("__graphiteUpdated", "'" + build + "'");
+                    try (InputStream in = c.getInputStream()) { updater.keep(read(in, 16 << 20), build, time); }
                 } catch (IOException | RuntimeException e) {
                     Log.w(TAG, "update", e);
                 } finally { if (c != null) c.disconnect(); }

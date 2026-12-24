@@ -30,3 +30,15 @@
 .gallery-grid [aria-pressed=true]:focus-visible {outline-color:var(--focus);outline-offset:2px}
 /* On the corner, clear of the words in the widget. */
 .picked {position:absolute;top:-8px;right:-8px;width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:var(--ink);color:#111114;box-shadow:0 0 0 2px #1e1e22;pointer-events:none}
+
+/* ---------- what a widget shows ---------- */
+.sheet:has(>.choose) {max-height:calc(100dvh - 34px - env(safe-area-inset-top));display:flex;flex-direction:column}
+.choose {overflow-y:auto;min-height:0;overscroll-behavior:contain;padding:2px var(--inset,18px) 8px;scrollbar-width:thin;scrollbar-color:#5c5c65 transparent}
+.choose section+section {margin-top:20px}
+.choose h3 {margin:0 0 10px;font-size:.875rem;font-weight:560;color:var(--sub);letter-spacing:-.012em}
+.choose .search {margin:0 0 12px}
+.choices {display:flex;flex-wrap:wrap;gap:8px}
+.choices button {min-height:44px;min-width:48px;padding:0 15px;border-radius:22px;background:#ffffff12;color:#dcdce4;font-size:.875rem;font-weight:560;text-align:left}
+.choices [aria-checked=true] {background:var(--ink);color:#141416}
+.choices :disabled {opacity:.38}
+.choices p {color:var(--sub);margin:12px 0;overflow-wrap:anywhere}

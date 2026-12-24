@@ -1,59 +1,13 @@
 // What the widgets are made of. One rule for all of them: white is now, grey is before, an outline is what is not there yet.
-import {dateKey, dayName, weekdays} from '../log.js';
+import {dayName, weekdays} from '../log.js';
 import {BODY} from '../workout/body.js';
-import {range} from './figures.js';
-
-// ---------- words and numbers ----------
-const formats = [0,1,2,3,4,5,6].map(digits=>new Intl.NumberFormat('en-US',{maximumFractionDigits:digits}));
-const digitsOf = size=>size>=100?0:size>=10?1:2;
-// Rounded to what can be read at a glance. More than nothing is never written as 0.
-export const show = n=>{ const size = Math.abs(n); return size>0 && size<.005?(size<.0005?'<0.001':formats[3].format(n)):formats[digitsOf(size)].format(n); };
-// What a person typed (the weight of a set, a goal) keeps every digit.
-export const typed = n=>formats[4].format(n);
-// An amount next to its goal. It gets one digit more for as long as rounding would put it on the goal or on the other side of it.
-export const beside = (n,goal)=>{
-  const size = Math.abs(n);
-  if (n===goal) return typed(n);
-  if (size<.005) return show(n);
-  // Judged by the text itself: 17.95 is written 18, though its binary value lies a hair under it.
-  let digits = digitsOf(size), text;
-  do text = formats[digits++].format(n); while (digits<7 && Math.sign(+text.replaceAll(',','')-goal)!==Math.sign(n-goal));
-  return text;
-};
-export const count = (n,word)=>show(n)+' '+word+(n===1?'':'s');
-export const amountOf = (n,unit)=>n==null?'—':show(n)+(unit?' '+unit:'');
-export const ago = days=>days===0?'Today':days===1?'Yesterday':days+' days ago';
-export const weekday = day=>dayName(day,{weekday:'short'});
-export const letter = day=>dayName(day,{weekday:'narrow'});
-export const date = (day,today=dateKey())=>dayName(day,day.slice(0,4)===today.slice(0,4)?undefined:{month:'short',day:'numeric',year:'numeric'});
-// short is for the smallest tile: 15h 51m
-export const duration = (minutes,short)=>{
-  const m = Math.round(minutes), h = show(Math.floor(m/60)), [hours,mins] = short?['h','m']:[' h',' min'];
-  return minutes>0 && !m?'<1 min':m<60?m+' min':h+hours+(m%60?' '+m%60+mins:'');
-};
-// 100% is only written for exactly 100: just under it is 99%, just over it 101%.
-export const percent = n=>{ const p = +n.toFixed(6); return n>0 && p<.5?'<1%':(p<100?Math.min(99,Math.round(p)):p>100?show(Math.max(101,Math.round(p))):100)+'%'; };
-// The shares of one whole, in any unit, as texts that add up to 100. A part under 1 takes one point, so nothing else reads 100%.
-export function percents(values) {
-  const all = values.reduce((sum,n)=>sum+(n||0),0);
-  if (!all) return values.map(()=>'0%');
-  const parts = values.map((n,i)=>({i,part:(n||0)/all*100})), small = parts.filter(p=>p.part>0 && p.part<1), rest = parts.filter(p=>p.part>=1);
-  const free = 100-small.length, big = rest.reduce((sum,p)=>sum+p.part,0), text = values.map(()=>'0%');
-  for (const p of small) text[p.i] = percent(p.part);
-  for (const p of rest) { p.exact = p.part/big*free; p.n = Math.floor(p.exact+1e-9); }
-  let over = free-rest.reduce((sum,p)=>sum+p.n,0);
-  for (const p of [...rest].sort((a,b)=>(b.exact-b.n)-(a.exact-a.n) || a.i-b.i)) if (over-->0) p.n++;
-  for (const p of rest) text[p.i] = p.n+'%';
-  return text;
-}
-export const clamp = n=>Math.max(0,Math.min(1,n||0));
+import {range} from './sums.js';
+import {show, count, letter, percents, clamp, ems} from './words.js';
+export * from './words.js';
 
 // ---------- the pieces ----------
 // One rule for all text: a number and a name are always whole, and get smaller when the tile is too narrow for them.
 // A note stands beside them if there is room. If not it goes under them, or in a tile one row high it is left out.
-// ems is how wide a text is in its own font size: the widths of the letters of Inter, and a little more for bold.
-export const widths = [['ijl',.26],[" I’.,:;'",.31],['t',.35],['fr()/1',.41],['-',.47],['szxkvLcyJaeF7',.58],['uonhE5bdgpqPZ23689',.62],['wm%WM—',.95],['ABCDGHKNOQRUVXY',.76]];
-export const ems = text=>[...String(text)].reduce((n,c)=>n+(widths.find(([letters])=>letters.includes(c))?.[1] || .67),0);
 // The narrowest these words can be on n lines.
 const inLines = (words,n)=>n===1?ems(words.join(' ')):Math.min(...words.map((_,i)=>Math.max(ems(words.slice(0,i+1).join(' ')),inLines(words.slice(i+1),n-1))));
 // A name has two lines. In the smallest tile a long one has three.
@@ -91,26 +45,26 @@ export function Chart({value,unit,when,name,children,label}) {
 // A value of 0 is a thin line on the ground, null (not known, not there yet) an outline. tubes: each bar is an outline that fills up.
 const barKind = (p,tubes)=>'bar'+(tubes?' tube':'')+(p.value==null?' none':p.value>0?'':' zero')+(p.now?' now':'');
 export function Bars({points,mark,least=0,pins=false,tubes=false}) {
-  const high = Math.max(...points.map(p=>p.value||0),mark||0,least) || 1;
+  const high = Math.max(...points.map(p=>Math.max(p.value||0,p.was||0)),mark||0,least) || 1, twins = points.some(p=>p.was!==undefined);
   const letters = Math.max(1,...points.map(p=>p.label?ems(p.label):0));
   return <span className={pins?'bars pins':'bars'}>
     <span className="bars-area">{mark>0 && <i className="mark" style={{bottom:mark/high*100+'%'}}/>}
-      {points.map((p,i)=>{ const share = p.value>0?{height:Math.max(3,p.value/high*100)+'%'}:undefined; return <i key={i} className={barKind(p,tubes)} style={tubes?undefined:share}>{tubes && p.value!=null && <b style={share}/>}</i>; })}</span>
+      {points.flatMap((p,i)=>twins?[{...p,key:i+'was',value:p.was??null,now:false},{...p,key:i,now:true}]:[{...p,key:i}]).map(p=>{ const share = p.value>0?{height:Math.max(3,p.value/high*100)+'%'}:undefined; return <i key={p.key} className={barKind(p,tubes)} style={tubes?undefined:share}>{tubes && p.value!=null && <b style={share}/>}</i>; })}</span>
     {points.some(p=>p.label) && <span className="bars-days" aria-hidden="true" style={{'--count':points.length*letters}}>{points.map((p,i)=><span key={i} className={p.now?'now':undefined}>{p.label}</span>)}</span>}
   </span>;
 }
-export function Line({points,mark}) {
+// before: the same stretch of time from earlier, as a line of dots.
+export function Line({points,mark,before=[]}) {
   const known = points.filter(p=>p.value!=null).map(p=>p.value);
   if (!known.length) return <span className="line"><i className="point none"/></span>;
-  const all = mark?[...known,mark]:known;
+  const all = [...known,...(mark?[mark]:[]),...before.filter(p=>p.value!=null).map(p=>p.value)];
   const top = Math.max(...all), bottom = Math.min(...all), room = (top-bottom)*.12 || top*.1 || 1;
   const low = bottom-room, high = top+room;
-  const x = i=>points.length===1?50:i/(points.length-1)*100, y = v=>(v-low)/(high-low)*100;
-  let path = '', open = false;
-  points.forEach((p,i)=>{ if (p.value==null) { open = false; return; } path += (open?'L':'M')+x(i).toFixed(2)+' '+(100-y(p.value)).toFixed(2); open = true; });
+  const long = Math.max(points.length,before.length), x = i=>long===1?50:i/(long-1)*100, y = v=>(v-low)/(high-low)*100;
+  const trace = list=>{ let path = '', open = false; list.forEach((p,i)=>{ if (p.value==null) { open = false; return; } path += (open?'L':'M')+x(i).toFixed(2)+' '+(100-y(p.value)).toFixed(2); open = true; }); return path; };
   return <span className="line">{mark>0 && <i className="mark" style={{bottom:y(mark)+'%'}}/>}
-    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d={path} vectorEffect="non-scaling-stroke"/></svg>
-    {points.map((p,i)=>p.value!=null && <i key={i} className={i===points.length-1?'point now':'point'} style={{left:x(i)+'%',bottom:y(p.value)+'%'}}/>)}
+    <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">{before.length>0 && <path className="was" d={trace(before)} vectorEffect="non-scaling-stroke"/>}<path d={trace(points)} vectorEffect="non-scaling-stroke"/></svg>
+    {points.map((p,i)=>p.value!=null && (points.length<=31 || i===points.length-1) && <i key={i} className={i===points.length-1?'point now':'point'} style={{left:x(i)+'%',bottom:y(p.value)+'%'}}/>)}
   </span>;
 }
 // Labelled bars lying down. The longest one fills the row, or the goal does.

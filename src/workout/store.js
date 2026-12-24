@@ -22,7 +22,7 @@ const whole = (x, max) => Math.round(num(x, max) ?? 0), opt = o => Object.fromEn
 const date = x => { need(typeof x === 'string' && /^\d{4}-\d\d-\d\d$/.test(x) && !isNaN(new Date(x + 'T12:00'))); return x; };
 const set = s => { need(isObj(s)); return opt({ t: ['N', 'W', 'D', 'F'].includes(s.t) ? s.t : undefined, w: num(s.w), r: num(s.r), s: num(s.s), m: num(s.m), km: num(s.km), kc: num(s.kc), rest: num(s.rest), iv: num(s.iv), done: s.done === true || undefined }); };
 const sets = x => { const l = list(x, set); need(l.length); return l; };
-const exercise = e => { need(isObj(e)); return opt({ id: id(e.id), x: str(e.x, 120), sets: sets(e.sets), ss: e.ss === true || undefined }); };
+const exercise = e => { need(isObj(e)); return opt({ id: id(e.id), x: str(e.x, 120), sets: sets(e.sets), ss: e.ss === true || undefined, add: e.add === true || undefined }); };
 const day = d => { need(isObj(d)); return opt({ id: id(d.id), name: str(d.name, 80), day: Number.isInteger(d.day) && d.day >= 0 && d.day < 7 ? d.day : null, ex: list(d.ex, exercise), rest: d.rest === true || undefined }); };
 const plan = p => { need(isObj(p)); return { id: id(p.id), name: str(p.name, 80), type: one(p.type, ['week', 'num']), goal: one(p.goal, GOALS), level: one(p.level, LEVELS), note: str(p.note ?? '', 600), days: list(p.days, day) }; };
 const logged = l => { need(isObj(l)); return { id: id(l.id), plan: link(l.plan), day: link(l.day), date: date(l.date), at: num(l.at, 1e14) ?? 0, name: str(l.name, 80), dur: whole(l.dur, 1e9), ex: list(l.ex, e => { need(isObj(e)); return { x: str(e.x, 120), sets: sets(e.sets) }; }) }; };
@@ -36,6 +36,21 @@ function running(r) {
   if (r == null) return null; need(isObj(r)); const ex = list(r.ex, exercise); if (!ex.length) return null; const rest = until(r.rest);
   return opt({ day: link(r.day), plan: link(r.plan), name: str(r.name, 80), start: num(r.start, 1e14) ?? Date.now(), i: Math.min(whole(r.i, 999), ex.length - 1), ex, auto: r.auto === true, work: until(r.work), rest: rest && opt({ ...rest, from: link(r.rest.from), j: whole(r.rest.j, 999) }), norest: r.norest === true || undefined });
 }
+// What a finished workout changes in its plan: the sets that were done, and the exercises that were added on the way (add).
+export function intoPlan(S, r) {
+  const l = S.plans.find(p => p.id === r.plan)?.days.find(d => d.id === r.day)?.ex, plain = e => e.sets.map(({ done, ...s }) => s); if (!l) return;
+  for (const e of l) { const n = r.ex.find(q => q.id === e.id && q.x === e.x); if (n?.sets.some(s => s.done)) e.sets = plain(n); }
+  const at = id => l.findIndex(e => e.id === id);
+  r.ex.forEach((e, i) => {
+    if (!e.add || at(e.id) >= 0) return;
+    // It goes behind the exercise it followed. A superset of the plan is only opened for one that was linked to it.
+    const before = r.ex.slice(0, i).findLast(q => at(q.id) >= 0), linked = r.ex[i - 1]?.ss && r.ex[i - 1] === before; let to = before ? at(before.id) + 1 : 0;
+    if (!linked) while (l[to - 1]?.ss) to++;
+    const next = r.ex[i + 1], ss = linked && l[to - 1].ss || e.ss && (next?.add || next?.id === l[to]?.id); if (linked) l[to - 1].ss = true;
+    l.splice(to, 0, { id: e.id, x: e.x, sets: plain(e), ...(ss && { ss }) });
+  });
+  if (l.length) delete l.at(-1).ss;
+}
 // at: when the note was written. pop: it pops up in every workout started after that. seen: the start of the last workout it was closed in.
 // Older notes have none of the three.
 const note = n => { need(isObj(n)); const at = num(n.at, 1e14) || undefined; const pop = n.pop === true && at ? true : undefined; return opt({ id: id(n.id), d: date(n.d), t: str(n.t, 300), at, pop, seen: pop && num(n.seen, 1e14) || undefined }); };
@@ -46,7 +61,7 @@ export function validWorkout(x) {
     v: 1, plans: list(w.plans, plan), cur: link(w.cur), sel: link(w.sel), log: list(w.log, logged),
     notes: map(w.notes, l => list(l, note)), goals: opt(map(w.goals, g => num(g) || undefined)), favs: list(w.favs, f => str(f, 120)), custom: list(w.custom, own),
     weights: Object.fromEntries(Object.entries(map(w.weights, g => { need(isObj(g)); return { all: weights(g.all), on: weights(g.on) }; })).filter(([k, g]) => kit.includes(k) && g.on.length)),
-    run: running(w.run), auto: Math.min(3600, Math.max(5, whole(w.auto, 3600) || b.auto)), keep: w.keep !== false
+    run: running(w.run), auto: Math.min(3600, Math.max(5, whole(w.auto, 3600) || b.auto)), keep: true // it was a setting up to 0.28, and those versions still read it
   };
 }
 // One part that fails the check must not cost the rest: what still passes on its own, and the parts that do not.

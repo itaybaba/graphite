@@ -44,6 +44,16 @@ const fetched = new Set();
 if (N) globalThis.__graphiteUpdated = build => fetched.forEach(f => f(build));
 export const requestUpdate = (base, build, built) => N.update(base, build, String(built || 0));
 export const onUpdated = f => { fetched.add(f); };
+// The app also looks on GitHub by itself. Nearly always it finds only a newer page, and sometimes a newer app.
+// `waiting` is what was already there when the page opened.
+const waiting = (() => { try { return JSON.parse(N?.waiting?.() || '{}'); } catch { return {}; } })();
+export const waitingPage = waiting.page || '';
+let app = waiting.app || '';
+const apps = new Set();
+if (N) globalThis.__graphiteApp = version => { app = version; apps.forEach(f => f()); };
+export const newApp = { get: () => app, watch: f => { apps.add(f); return () => apps.delete(f); }, install: () => N.install() };
+// Tells the phone that this version of the page works. One that never says so is dropped after three tries.
+export const started = () => N?.started?.();
 
 // ---------- files ----------
 // Saves text as a file the person chooses a place for. Resolves when it is saved or they changed their mind.

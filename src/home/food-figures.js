@@ -60,7 +60,9 @@ export function makeFood({log,saved,goals,microGoals},today,weekStart) {
     return [...by.values()].filter(food=>food.value>0).sort((a,b)=>b.value-a.value);
   };
   return {
-    today, weekStart, log, saved, itemsOn, amount, goal, met, average, finished, recent,
+    // Every day up to today with food, in order.
+    days:once(()=>[...days.keys()].filter(day=>day<=today).sort()),
+    today, weekStart, log, saved, goals, itemsOn, amount, goal, met, average, finished, recent,
     // Not known when there is food today and none of it has the amount. Without food today all of it is left.
     left(key) {
       const eaten = amount(key,today);

@@ -1,14 +1,15 @@
 import {useEffect, useLayoutEffect, useMemo, useRef, useState} from 'react';
 import {createPortal, flushSync} from 'react-dom';
-import {Plus, Trash2} from 'lucide-react';
+import {Plus, SlidersHorizontal, Trash2} from 'lucide-react';
 import {dateKey} from '../log.js';
 import {onBack} from '../back.js';
 import {Sheet} from '../sheets.jsx';
 import {currentFood, loadWorkout, setFood, useWorkoutEdition, useWorkoutEngine} from '../vault.js';
-import {byId} from './catalog.js';
+import {called, idNow, widgetOf} from './catalog.js';
 import {makeFood, makeTraining} from './figures.js';
-import {COLUMNS, add, move, nearest, reading, remove, resize, rows, settle, step} from './layout.js';
-import {Face, Shapes, calm} from './widgets.jsx';
+import {COLUMNS, add, move, nearest, reading, remove, rename, resize, rows, settle, step, validHome} from './layout.js';
+import {Face, Shapes, calm, isTraining} from './widgets.jsx';
+import {Choose} from './Choose.jsx';
 import {Gallery} from './Gallery.jsx';
 
 const GAP = 8;
@@ -18,12 +19,14 @@ const ease = 'cubic-bezier(.16,1,.3,1)';
 function save(home) {
   setFood({...currentFood(),home});
 }
-const known = item=>byId.has(item.id);
-const saved = ()=>(currentFood().home || []).filter(known);
+const known = item=>!!widgetOf(item.id);
+// A Home from before widgets had settings is read with the ids they have now.
+const now = home=>validHome((home || []).map(item=>({...item,id:idNow(item.id)})));
+const saved = ()=>now(currentFood().home).filter(known);
 // Every change starts from what is saved right now, since another device may have changed it a moment ago.
 // Widgets that only a newer version of the app knows are not drawn here, but they stay in the list.
 function change(f) {
-  const all = currentFood().home || [], here = all.filter(known), next = f(here);
+  const all = now(currentFood().home), here = all.filter(known), next = f(here);
   if (JSON.stringify(reading(next))!==JSON.stringify(reading(here))) save([...next,...all.filter(item=>!known(item))]);
 }
 // One step of the grid in pixels: a column or a row, with the gap after it. The same sums as in home.css.
@@ -42,13 +45,14 @@ export function Home({log,saved:foods,goals,microGoals,preferences,home,open,go,
   const food = useMemo(()=>makeFood({log,saved:foods,goals,microGoals},today,weekStart),[log,foods,goals,microGoals,today,weekStart]);
   const train = useMemo(()=>engine && makeTraining(engine.liveWorkout(),engine.exerciseOf,today,weekStart),[engine,edition,today,weekStart]);
   const [adding,setAdding] = useState(false);
-  const list = useMemo(()=>(home||[]).filter(known),[home]);
+  const list = useMemo(()=>now(home).filter(known),[home]);
+  const [choosing,choose] = useState(null);
   useLayoutEffect(()=>()=>design(false),[design]);
   const newest = useRef([]), last = useRef(null);
   // What was taken off in the gallery, and the arrangement from before that. A second tap brings it back as it was.
   const off = useRef(new Map());
   // However designing ends, the gallery goes with it.
-  useLayoutEffect(()=>{ if (!designing) setAdding(false); },[designing]);
+  useLayoutEffect(()=>{ if (!designing) { setAdding(false); choose(null); } },[designing]);
   // The button that opened or closed something can be gone after that. Then the keyboard goes on from the nearest thing.
   const first = useRef(true);
   useEffect(()=>{
@@ -69,14 +73,14 @@ export function Home({log,saved:foods,goals,microGoals,preferences,home,open,go,
   }
   function tap(widget) {
     if (widget.view==='addButton') open('add',widget.of.meal?{meal:widget.of.meal}:{});
-    else go(widget.part==='Training' || widget.part==='Muscles' || widget.part==='Lifts' || widget.about==='Training'?'Workout':'Food');
+    else go(isTraining(widget) || widget.view==='startButton'?'Workout':'Food');
   }
   return <>
     <Shapes/>
     {!designing && !list.length ? <div className="home-blank"><button className="primary" onClick={()=>{design(true);setAdding(true);}}>Design your home screen</button></div>
-      : designing ? <Editor list={list} food={food} train={train} scroller={scroller} add={()=>setAdding(true)} done={()=>design(false)} uncover={adding?closeGallery:null}/>
+      : designing ? <Editor list={list} food={food} train={train} scroller={scroller} add={()=>setAdding(true)} choose={choose} done={()=>design(false)} uncover={adding?closeGallery:null}/>
       : <div className="home-grid" style={{'--rows':rows(list)}}>{reading(list).map(item=>{
-          const widget = byId.get(item.id);
+          const widget = widgetOf(item.id);
           return <div key={item.id} className="tile" style={place(item)}><button className={'widget surface size-'+item.w+item.h} onClick={()=>tap(widget)}>
             <Face id={item.id} w={item.w} h={item.h} food={food} train={train}/></button></div>;
         })}</div>}
@@ -90,15 +94,21 @@ export function Home({log,saved:foods,goals,microGoals,preferences,home,open,go,
           return from?.now===JSON.stringify(now)?from.was:add(now,widget.id,widget.sizes[0]);
         });
       }}/></Sheet>,document.getElementById('root'))}
+    {choosing && list.some(item=>item.id===choosing) && createPortal(<Sheet kind="choose" title={called(widgetOf(choosing),train)} close={()=>choose(null)}>
+      <Choose id={choosing} have={list.map(item=>item.id)} train={train} engine={engine} change={to=>{ change(now=>rename(now,choosing,to)); choose(to); }}/></Sheet>,document.getElementById('root'))}
   </>;
 }
 
 // ---------- moving, sizing and removing ----------
 // The nearest step, but the last one stays until it is clearly left. So a finger that trembles on a border moves nothing.
 const steady = (last,now,step,slack)=>Math.abs(now-last)<step/2+slack?last:Math.round(now/step)*step;
-function Editor({list,food,train,scroller,add:more,done,uncover}) {
+// Past the smallest and the largest size a widget gives way a little, 14 pixels at most.
+const give = n=>14*n/(n+60);
+const soft = (n,low,high)=>n<low?low-give(low-n):n>high?high+give(n-high):n;
+function Editor({list,food,train,scroller,add:more,choose,done,uncover}) {
   const grid = useRef(null), bar = useRef(null), ghost = useRef(null);
-  // draft: the arrangement while something is held. held: what it is, where it was, and how big in pixels.
+  // draft: the arrangement while something is held. held: what it is, where it was, and how big in pixels. While its
+  // corner is pulled, size is the one it would get now.
   const [draft,setDraft] = useState(null);
   const [held,setHeld] = useState(null);
   const [over,setOver] = useState(false);
@@ -110,6 +120,9 @@ function Editor({list,food,train,scroller,add:more,done,uncover}) {
   const [,redraw] = useState(0);
   const order = useRef(null), tall = useRef(0);
   order.current ??= reading(list).map(item=>item.id);
+  // One that was set to something else has another id. It keeps its place among the elements.
+  const gone = order.current.filter(id=>!list.some(item=>item.id===id)), fresh = list.filter(item=>!order.current.includes(item.id));
+  if (!held && gone.length===1 && fresh.length===1) order.current = order.current.map(id=>id===gone[0]?fresh[0].id:id);
   const shown = settle(draft || list);
   // Over the bin the held widget is out of the arrangement, but its element stays until the finger lets go.
   if (held && !shown.some(item=>item.id===held.id)) shown.push({...held.spot,gone:true});
@@ -172,6 +185,38 @@ function Editor({list,food,train,scroller,add:more,done,uncover}) {
       const x = drag.col = steady(drag.col,(drag.x-drag.dx-box.left)/across,1,.1), y = drag.row = steady(drag.row,(drag.y-drag.dy-box.top)/down,.25,.05);
       put(x+' '+y,list=>move(list,id,x,y));
     }
+    // The corner is pulled: the widget grows and shrinks with the finger, over the place it would get.
+    function stretch() {
+      const {id} = drag, spot = settle(my.list).find(one=>one.id===id);
+      if (!spot) { drag = my.drag = null; return; }
+      const {y,...item} = spot, size = [item.w,item.h], box = el.getBoundingClientRect(), {across,down:tall} = steps(el), {sizes} = widgetOf(id);
+      const w = item.w*across-GAP, h = item.h*tall-GAP, most = (f,at)=>f(...sizes.map(one=>one[at]));
+      Object.assign(drag,{on:true,key:++count,item,row:y,size,w,h,dx:drag.px-box.left-item.x*across,dy:drag.py-box.top-y*tall,
+        low:[most(Math.min,0)*across-GAP,most(Math.min,1)*tall-GAP],high:[most(Math.max,0)*across-GAP,most(Math.max,1)*tall-GAP]});
+      my.pulled = true;
+      setDraft(my.list); setHeld({key:count,id,spot,w,h,size});
+      frame = requestAnimationFrame(pull);
+    }
+    function pull() {
+      if (!drag?.on) return;
+      fit();
+      frame = requestAnimationFrame(pull);
+    }
+    function fit() {
+      const {id,item,key} = drag, dx = drag.x-drag.px, box = el.getBoundingClientRect(), {across,down:tall} = steps(el);
+      // Against the right edge there is little room to pull. There, reaching the edge of the screen is a column more.
+      const room = innerWidth-10-drag.px, more = item.x+item.w===COLUMNS && dx>0 && room<across?Math.min(1,dx/Math.max(room,12))*across:0;
+      const wide = drag.w+dx+more, high = drag.h+drag.y-drag.py;
+      const size = nearest(widgetOf(id).sizes,(wide+GAP)/across,(high+GAP)/tall,drag.size);
+      if (size!==drag.size && size.join()!==drag.size.join()) setHeld(one=>one?.key===key?{...one,size}:one);
+      drag.size = size;
+      put(size.join(),list=>sized(list,id,size));
+      if (!ghost.current) return;
+      const w = soft(wide,drag.low[0],drag.high[0]), h = soft(high,drag.low[1],drag.high[1]), root = document.getElementById('root').getBoundingClientRect();
+      // What does not fit on the right is added on the left.
+      const left = Math.max(0,Math.min(item.x*across,COLUMNS*across-GAP-w));
+      Object.assign(ghost.current.style,{width:w+'px',height:h+'px',translate:(box.left+left-root.left)+'px '+(box.top+drag.row*tall-root.top)+'px'});
+    }
     // Near the top or the bottom the page scrolls along. One that was picked up there first has to go towards that edge.
     function roll(time) {
       if (!drag?.on) return;
@@ -190,13 +235,15 @@ function Editor({list,food,train,scroller,add:more,done,uncover}) {
       if (e.button || !e.isPrimary) return;
       if (drag) stop(false);
       // A touch near a corner is given to that corner by the browser. What is really under the finger counts.
-      const at = document.elementFromPoint(e.clientX,e.clientY), corner = at?.closest('.corner'), tile = at?.closest('[data-widget]');
+      const at = document.elementFromPoint(e.clientX,e.clientY);
+      if (at?.closest('.set')) return; // that is a button of its own
+      const corner = at?.closest('.corner'), tile = at?.closest('[data-widget]');
       my.pulled = !corner; // then the click that may follow is not for a corner
       const item = tile && el.contains(tile) && my.list.find(one=>one.id===tile.dataset.widget);
       if (!item) return;
       drag = my.drag = {id:item.id,item,px:e.clientX,py:e.clientY,x:e.clientX,y:e.clientY,pointer:e.pointerId,touch:e.pointerType==='touch',at:e.timeStamp};
       if (corner) {
-        const box = tile.getBoundingClientRect(); drag.corner = true; drag.w = box.width; drag.h = box.height;
+        const box = tile.getBoundingClientRect(); drag.corner = true;
         // On the smallest ones the corner begins near the middle. A finger that rests nearer to the middle picks them up.
         const x = drag.px-box.left, y = drag.py-box.top;
         if (drag.touch && item.w*item.h===1 && Math.hypot(x-box.width/2,y-box.height/2)<Math.hypot(box.width-x,box.height-y))
@@ -212,15 +259,9 @@ function Editor({list,food,train,scroller,add:more,done,uncover}) {
       const dx = drag.x-drag.px, dy = drag.y-drag.py, far = Math.hypot(dx,dy);
       if (far>9) drag.far = my.pulled = true;
       if (drag.corner) {
-        if (!drag.on && far<6) return;
+        if (drag.on || far<6) return;
         clearTimeout(wait);
-        drag.on = my.pulled = true;
-        const {across,down:tall} = steps(el), {id,item} = drag;
-        // Against the right edge there is no room to pull. There, reaching the edge of the screen is a column more.
-        const rim = item.x+item.w===COLUMNS && dx>6 && drag.x>=innerWidth-10?1:0;
-        const size = nearest(byId.get(id).sizes,(drag.w+dx+GAP)/across+rim,(drag.h+dy+GAP)/tall);
-        put(size.join(),list=>sized(list,id,size));
-        drag.size = size;
+        stretch();
       } else if (!drag.on) {
         if (drag.touch) {
           if (far<=9) return;
@@ -235,7 +276,7 @@ function Editor({list,food,train,scroller,add:more,done,uncover}) {
     // keep: let go by the person. Otherwise everything stays as it was.
     function stop(keep) {
       clearTimeout(wait); cancelAnimationFrame(frame);
-      if (keep && drag.on && !drag.corner) follow();
+      if (keep && drag.on) { if (drag.corner) fit(); else follow(); }
       const was = drag;
       drag = my.drag = null;
       if (was.corner && !keep) my.pulled = true; // the button may still be down: letting go of it is no tap
@@ -243,16 +284,18 @@ function Editor({list,food,train,scroller,add:more,done,uncover}) {
       if (keep && was.size) grow(was.id,()=>was.size,was.item);
       else if (keep && was.put) change(list=>apply(was,list));
       setDraft(null); setOver(false);
-      if (was.corner) return;
+      if (was.corner && !keep) setHeld(one=>one?.key===was.key?{...one,size:[was.item.w,was.item.h]}:one);
       const el2 = ghost.current, off = ()=>setHeld(one=>one && one.key===was.key?null:one);
       was.key = count;
       if (!el2 || (was.out && keep) || calm()) return off();
-      // Glide from the finger into its place.
+      // Glide from the finger into its place, and into its size.
       requestAnimationFrame(()=>{
         const at = settle(my.list).find(one=>one.id===was.id);
         if (!at || !el.isConnected) return off();
         const box = el.getBoundingClientRect(), root = document.getElementById('root').getBoundingClientRect(), {across,down:tall} = steps(el);
-        const glide = el2.animate([{translate:el2.style.translate,scale:'1.03'},{translate:(box.left+at.x*across-root.left)+'px '+(box.top+at.y*tall-root.top)+'px',scale:'1'}],{duration:190,easing:ease,fill:'forwards'});
+        const {translate,width,height} = el2.style, to = (box.left+at.x*across-root.left)+'px '+(box.top+at.y*tall-root.top)+'px';
+        const glide = el2.animate(was.corner?[{translate,width,height},{translate:to,width:(at.w*across-GAP)+'px',height:(at.h*tall-GAP)+'px'}]
+          :[{translate,scale:'1.03'},{translate:to,scale:'1'}],{duration:was.corner?260:190,easing:ease,fill:'forwards'});
         glide.onfinish = glide.oncancel = off;
       });
     }
@@ -300,7 +343,7 @@ function Editor({list,food,train,scroller,add:more,done,uncover}) {
   }
   function nextSize(e,id) {
     if (e.detail && now.current.pulled) return; // not a tap on the corner itself. The keyboard has no pointer, so no detail.
-    const {sizes} = byId.get(id);
+    const {sizes} = widgetOf(id);
     grow(id,item=>sizes[(sizes.findIndex(size=>size[0]===item.w && size[1]===item.h)+1)%sizes.length]);
   }
   function keys(e,{id}) {
@@ -320,27 +363,28 @@ function Editor({list,food,train,scroller,add:more,done,uncover}) {
     change(f);
     setTimeout(()=>tile.scrollIntoView({block:'nearest'}),calm()?0:250); // when it has got there
   }
-  const root = document.getElementById('root');
+  const root = document.getElementById('root'), [fw,fh] = held?held.size || [held.spot.w,held.spot.h]:[];
   return <>
-    <div className={held?'home-grid designing holding':'home-grid designing'} ref={grid} style={{'--rows':tall.current+1}}>
+    <div className={'home-grid designing'+(held?' holding':'')+(held?.size?' sizing':'')} ref={grid} style={{'--rows':tall.current+1}}>
       {shown.map(item=>{
-        const widget = byId.get(item.id), away = held?.id===item.id;
+        const widget = widgetOf(item.id), name = called(widget,train), away = held?.id===item.id;
         return <div key={item.id} data-widget={item.id} className={'tile'+(away?' away':'')+(item.gone?' gone':'')} style={place(item)} tabIndex={0} role="group"
-          aria-label={widget.name+', row '+(item.y+1)+', column '+(item.x+1)+'. Arrow keys move it, Delete removes it.'} onKeyDown={e=>keys(e,item)}>
+          aria-label={name+', row '+(item.y+1)+', column '+(item.x+1)+'. Arrow keys move it, Delete removes it.'} onKeyDown={e=>keys(e,item)}>
           <div className={'widget surface size-'+item.w+item.h}><Face id={item.id} w={item.w} h={item.h} food={food} train={train}/></div>
-          {widget.sizes.length>1 && <button className="corner" aria-label={'Change size of '+widget.name+', now '+item.w+' by '+item.h} onClick={e=>nextSize(e,item.id)}/>}
+          {widget.sizes.length>1 && <button className="corner" aria-label={'Change size of '+name+', now '+item.w+' by '+item.h} onClick={e=>nextSize(e,item.id)}/>}
+          {widget.asks.length>0 && <button className="set" aria-label={'Change what '+name+' shows'} onClick={()=>choose(item.id)}><span><SlidersHorizontal size={13} strokeWidth={2.4} aria-hidden="true"/></span></button>}
         </div>;
       })}
     </div>
     {createPortal(<>
       {held && <div className="dock-wrap under-ghost"/>}
       <div className={held?'dock-wrap over-ghost':'dock-wrap'}><div className="design-bar" ref={bar}>
-        {held ? <div className={over?'bin over':'bin'}><Trash2 size={20} aria-hidden="true"/>Remove widget</div>
+        {held && !held.size ? <div className={over?'bin over':'bin'}><Trash2 size={20} aria-hidden="true"/>Remove widget</div>
           : <><button className="glass more" onClick={more}><Plus size={20} strokeWidth={2.2}/>Add widgets</button>{/* A focused button that disappears makes the browser jump to the top of Home. */}
             <button className="primary" onClick={e=>{ e.currentTarget.blur(); done(); }}>Done</button></>}
       </div></div>
-      {held && <div key={held.key} className={over?'ghost over':'ghost'} ref={node=>{ ghost.current = node; const drag = now.current.drag; if (node && drag && !node.style.translate) { const box = root.getBoundingClientRect(); node.style.translate = (drag.px-drag.dx-box.left)+'px '+(drag.py-drag.dy-box.top)+'px'; } }} style={{width:held.w,height:held.h}} aria-hidden="true">
-        <div className={'widget surface size-'+held.spot.w+held.spot.h}><Face id={held.id} w={held.spot.w} h={held.spot.h} food={food} train={train}/></div></div>}
+      {held && <div key={held.key} className={'ghost'+(over?' over':'')+(held.size?' sizing':'')} ref={node=>{ ghost.current = node; const drag = now.current.drag; if (node && drag && !node.style.translate) { const box = root.getBoundingClientRect(); node.style.translate = (drag.px-drag.dx-box.left)+'px '+(drag.py-drag.dy-box.top)+'px'; } }} style={{width:held.w,height:held.h}} aria-hidden="true">
+        <div key={fw+'x'+fh} className={'widget surface size-'+fw+fh+(fw!==held.spot.w || fh!==held.spot.h?' other':'')}><Face id={held.id} w={fw} h={fh} food={food} train={train}/></div>{held.size && <span className="corner"/>}</div>}
     </>,root)}
   </>;
 }

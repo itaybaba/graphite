@@ -43,6 +43,8 @@ export function add(list,id,[w,h]) {
   return tidy([...list,{id,x,w,h}]);
 }
 export const remove = (list,id)=>tidy(without(list,id));
+// The same place for a widget that is set to something else.
+export const rename = (list,id,to)=>list.some(item=>item.id===to)?list:list.map(item=>item.id===id?{...item,id:to}:item);
 export const resize = (list,id,[w,h])=>tidy(tidy(list).map(item=>item.id===id?{...item,w,h,x:Math.min(item.x,COLUMNS-w)}:item));
 // How low the others are together. The lower this is, the fewer holes there are.
 const depth = (settled,id)=>settled.reduce((n,item)=>n+(item.id===id?0:item.y),0);
@@ -91,6 +93,9 @@ export function step(list,id,by) {
   }
   return best?tidy(best.next):list;
 }
-// The size closest to where the corner is pulled to, in columns and rows.
-export const nearest = (sizes,w,h)=>sizes.reduce((best,size)=>
-  Math.hypot(size[0]-w,size[1]-h)<Math.hypot(best[0]-w,best[1]-h)?size:best);
+// The size closest to where the corner is pulled to, in columns and rows. The last one stays until another is clearly
+// closer, so a finger that trembles between two sizes changes nothing.
+export function nearest(sizes,w,h,last) {
+  const off = size=>Math.hypot(size[0]-w,size[1]-h), best = sizes.reduce((best,size)=>off(size)<off(best)?size:best);
+  return last && off(last)<off(best)+.12?last:best;
+}

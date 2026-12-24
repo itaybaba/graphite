@@ -7,7 +7,7 @@ import { changedMicroGoals, microGoal, micros, validMicroGoal } from '../src/nut
 import { library } from '../src/workout/library.js';
 import { RTK, RTN, setOf, setView, TYPE } from '../src/workout/planfile.js';
 import { search } from '../src/workout/search.js';
-import { EQUIP, GOALS, LEVELS, MUS, runId } from '../src/workout/store.js';
+import { EQUIP, GOALS, LEVELS, MUS, intoPlan, runId } from '../src/workout/store.js';
 
 const fail = text => { throw Object.assign(new Error(text), { told: true }); };
 const uid = () => randomBytes(16).toString('hex'), wid = () => randomBytes(6).toString('base64url').replace(/[-_]/g, 'x').toLowerCase();
@@ -169,7 +169,7 @@ export const tools = [
       const f = food(), S = work(), p = f.preferences;
       return clean({ goals: macroView(f.goals),
         settings: { ring_shows: p.ring, week_starts_on: p.weekStart, default_meal: p.meal, micronutrient_units: p.units, show_recent_foods: p.showRecent, theme: p.theme, start_page: p.startPage, reduce_motion: p.reduceMotion, use_sliders: p.sliders, slider_calorie_step: p.calorieStep, slider_gram_step: p.gramStep, wheel_sound: p.wheelSound },
-        workout_settings: { show_autoplay_button: p.autoplay, autoplay_seconds: S.auto, save_workout_changes_to_plan: S.keep, current_plan_id: S.cur || undefined },
+        workout_settings: { show_autoplay_button: p.autoplay, autoplay_seconds: S.auto, current_plan_id: S.cur || undefined },
         micronutrient_targets: micros.map(n => ({ name: n.key, unit: n.unit, target: microGoal(f.microGoals, n), changed: microGoal(f.microGoals, n) !== n.dv || undefined })) });
     }),
   tool('set_goals', 'write', 'Set daily goals', 'Set the daily goals for calories and macros. Only what you give changes.',
@@ -187,12 +187,12 @@ export const tools = [
     { ring_shows: z.enum(choices.ring).optional().describe('What the calorie ring counts.'), week_starts_on: z.enum(choices.weekStart).optional(), default_meal: z.enum(choices.meal).optional().describe('The meal new foods go to. Automatic picks by time of day.'),
       micronutrient_units: z.enum(choices.units).optional(), show_recent_foods: z.boolean().optional(), start_page: z.enum(choices.startPage).optional().describe('The tab the app opens on.'), reduce_motion: z.boolean().optional(), theme: z.enum(choices.theme).optional().describe('How the app looks.'),
       use_sliders: z.boolean().optional().describe('Calories, protein, carbs and fat are set with sliders instead of typed.'), slider_calorie_step: z.union(choices.calorieStep.map(n => z.literal(n))).optional().describe('kcal per slider step.'), slider_gram_step: z.union(choices.gramStep.map(n => z.literal(n))).optional().describe('Grams per slider step.'), wheel_sound: z.boolean().optional().describe('A soft tick sound as the number wheels turn.'),
-      show_autoplay_button: z.boolean().optional().describe('Show the Autoplay button next to Start Workout.'), autoplay_seconds: z.number().int().min(5).max(3600).optional().describe('Seconds given to each set when a workout runs on autoplay.'), save_workout_changes_to_plan: z.boolean().optional().describe('After a workout, put the weights and reps that were done into the plan.') },
+      show_autoplay_button: z.boolean().optional().describe('Show the Autoplay button next to Start Workout.'), autoplay_seconds: z.number().int().min(5).max(3600).optional().describe('Seconds given to each set when a workout runs on autoplay.') },
     ({ food, setFood, setWork }, a) => {
       const f = food(), p = { ...f.preferences };
       for (const [k, v] of [['ring', a.ring_shows], ['weekStart', a.week_starts_on], ['meal', a.default_meal], ['units', a.micronutrient_units], ['showRecent', a.show_recent_foods], ['startPage', a.start_page], ['reduceMotion', a.reduce_motion], ['sliders', a.use_sliders], ['calorieStep', a.slider_calorie_step], ['gramStep', a.slider_gram_step], ['wheelSound', a.wheel_sound], ['autoplay', a.show_autoplay_button], ['theme', a.theme]]) if (v !== undefined) p[k] = v;
       setFood({ ...f, preferences: p });
-      if (a.autoplay_seconds !== undefined || a.save_workout_changes_to_plan !== undefined) setWork(S => { if (a.autoplay_seconds !== undefined) S.auto = a.autoplay_seconds; if (a.save_workout_changes_to_plan !== undefined) S.keep = a.save_workout_changes_to_plan; });
+      if (a.autoplay_seconds !== undefined) setWork(S => { S.auto = a.autoplay_seconds; });
       return { changed: Object.keys(a) };
     }),
   // ----- exercises -----
@@ -311,13 +311,13 @@ export const tools = [
       });
       const S = work(); return { running: runView(S, S.run) };
     }),
-  tool('finish_workout', 'write', 'Finish the running workout', 'End the running workout and save the sets that were done to the history.', {},
+  tool('finish_workout', 'write', 'Finish the running workout', 'End the running workout and save the sets that were done to the history. Their weights and reps, and exercises added in the app during the workout, also go into its plan day.', {},
     ({ setWork, work }) => {
       const S0 = work(), r0 = S0.run || fail('No workout is running.'); if (!r0.ex.some(e => e.sets.some(s => s.done))) fail('No set is done yet. Log a set first, or use discard_workout.'); const id = runId(r0.start);
       setWork(S => {
         const r = S.run, strip = ({ done, ...s }) => s; S.log = S.log.filter(l => l.id !== id);
         S.log.push({ id, plan: r.plan ?? null, day: r.day ?? null, date: dateKey(new Date(r.start)), at: r.start, name: r.name.trim() || 'Workout', dur: Math.round((Date.now() - r.start) / 1000), ex: r.ex.map(e => ({ x: e.x, sets: e.sets.filter(s => s.done).map(strip) })).filter(e => e.sets.length) });
-        if (S.keep) S.plans.find(p => p.id === r.plan)?.days.find(q => q.id === r.day)?.ex.forEach(e => { const n = r.ex.find(q => q.id === e.id && q.x === e.x); if (n && n.sets.some(s => s.done)) e.sets = n.sets.map(strip); });
+        intoPlan(S, r);
         S.run = null;
       });
       const S = work(); return { saved: logView(S, logOf(S, id), true) };

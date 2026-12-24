@@ -39,6 +39,7 @@ const page = id => `<!doctype html>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%23171719'/%3E%3Cpath d='M17 46a20 20 0 1 1 30 0' fill='none' stroke='white' stroke-width='6' stroke-linecap='round'/%3E%3Ccircle cx='32' cy='33' r='7' fill='%23ff974a'/%3E%3C/svg%3E">
 <title>Graphite ${version} · Food</title>
 <meta name="graphite-build" content="${id}">
+<meta name="graphite-starts" content="1">
 <style>${css}</style>
 <script>document.fonts.load('16px Inter') // start on the font now, so the first screen is drawn once, in the right font</script>
 </head>

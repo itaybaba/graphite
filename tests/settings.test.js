@@ -36,7 +36,7 @@ test('backup round trip preserves values, servings and preferences',()=>{
 });
 
 test('a backup carries workouts, and an older one without them has none to restore',()=>{
-  const workout={...blankWorkout(),keep:false};
+  const workout={...blankWorkout(),auto:30};
   const {workout:restored,...food}=readBackup(makeBackup(data,workout));
   assert.deepEqual(restored,validWorkout(workout));
   assert.deepEqual(food,data);

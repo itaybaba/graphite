@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {COLUMNS, add, move, nearest, reading, remove, resize, rows, settle, step, validHome} from '../src/home/layout.js';
-import {catalog} from '../src/home/catalog.js';
+import {catalog as widgets, idOf} from '../src/home/catalog.js';
+const catalog = widgets.map(w=>({...w,id:idOf(w.id)}));
 
 const random = seed => () => { seed = seed+0x6D2B79F5|0; let t = Math.imul(seed^seed>>>15,1|seed); t = t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; };
 const picture = list => settle(list).sort((p,q)=>p.id<q.id?-1:1);
@@ -81,6 +82,8 @@ test('growing a widget at the right edge keeps it on the screen, and the corner 
   assert.deepEqual(resize([{id:'a',x:3,w:1,h:1}],'a',[4,2]),[{id:'a',x:0,w:4,h:2}]);
   const sizes = [[2,2],[4,2],[4,3]];
   assert.deepEqual(nearest(sizes,2.2,1.8),[2,2]); assert.deepEqual(nearest(sizes,3.6,2.1),[4,2]); assert.deepEqual(nearest(sizes,9,9),[4,3]); assert.deepEqual(nearest(sizes,-3,-3),[2,2]);
+  // Between two sizes the last one stays until the other is clearly closer.
+  assert.deepEqual(nearest(sizes,3.04,2,[2,2]),[2,2]); assert.deepEqual(nearest(sizes,2.96,2,[4,2]),[4,2]); assert.deepEqual(nearest(sizes,3.2,2,[2,2]),[4,2]);
 });
 
 test('what is saved never matters, only what is on the screen',()=>{

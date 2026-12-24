@@ -1,6 +1,6 @@
 // Talks to the Graphite server (hub/server.js) when the app was opened from one. To sync.js it looks like the artifact's
 // database: collections that report their documents, and documents that can be set.
-import { link, native, nativeFetch, onUpdated, requestUpdate, store } from './native.js';
+import { link, native, nativeFetch, onUpdated, requestUpdate, store, waitingPage } from './native.js';
 
 const colOf = path => path.slice(0, path.lastIndexOf('/'));
 
@@ -54,12 +54,13 @@ export function makeHubDb({ base = '', key = '', build = '', onBuild = () => {},
 // The server marks the page it serves. Opened any other way (as a file, or inside Claude) there is no server to talk to.
 const meta = name => globalThis.document?.querySelector(`meta[name="${name}"]`)?.content || '';
 const builds = new Set();
-let shared = null;
+let shared = null, ready = '';
 if (native) {
   // The Android app carries its own copy of the page. It talks to the server it was given in Settings, when that is in
   // reach, and takes a newer version of the page from it: the phone fetches the page, and only then is the app told.
   const l = link();
   if (l) shared = makeHubDb({ base: l.base, key: l.key, build: meta('graphite-build'), fetch: nativeFetch, onBuild: (b, built) => requestUpdate(l.base, b, built) });
+  if (waitingPage !== meta('graphite-build')) ready = waitingPage;
   onUpdated(b => builds.forEach(f => f(b)));
 } else if (meta('graphite-hub')) {
   // On a home network the server asks for a key. It comes once, after the # of the address, and is kept in this browser.
@@ -72,4 +73,4 @@ if (native) {
   shared = makeHubDb({ key, build: meta('graphite-build'), onBuild: b => builds.forEach(f => f(b)) });
 }
 export const hubDb = () => shared;
-export const onBuild = f => { builds.add(f); };
+export const onBuild = f => { builds.add(f); if (ready) f(ready); };

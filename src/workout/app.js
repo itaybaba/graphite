@@ -1,12 +1,12 @@
 // Taps, typing, dragging, timers and the page stack. Markup is in ui.js, state and maths in core.js.
 import { onBack } from '../back.js';
-import { workoutKey, validWorkout, readWorkout, damaged, runId, waiting } from './store.js';
+import { workoutKey, validWorkout, readWorkout, damaged, intoPlan, runId, waiting } from './store.js';
 import { joinWorkouts } from '../records.js';
 import { saveData } from '../sync.js';
 import { native, store } from '../native.js';
 import { saveText } from '../savefile.js';
 import { readPlan, writePlan } from './planfile.js';
-import { host, root, wrap, $, $$, esc, uid, clamp, clone, search, num, val, plural, keyOf, today, md, clock, LIB, ex, GROUPS, TYPES, cols, label, share, count, levels, rm, best, volume, freshSets, newEx, S, setS, plan, day, fixSel, tag, ring, GOALS, LEVELS, MUS, EQUIP, RT } from './core.js';
+import { host, root, wrap, $, $$, esc, uid, clamp, clone, search, num, val, plural, keyOf, today, md, clock, LIB, ex, GROUPS, TYPES, cols, label, share, count, levels, rm, best, volume, freshSets, newEx, S, setS, plan, day, fixSel, tag, ring, GOALS, LEVELS, MUS, EQUIP, RT, inUse } from './core.js';
 import { historyMore, ic, ib, txt, go1, sHead, home0, setLine, bar, allPlans, addPlan, planForm, dayForm, pickDay, LIM, KINDS, exList, pickPage, filterSheet, customForm, detail, goalPage, notesPage, noteForm, popSheet, workout, endPage, bodySheet, superSheet, swapSheet, restSheet, weightSheet, ask, unknownSheet, view, setView } from './ui.js';
 const stack = [], dlg = $('#dlg'), sht = $('#sht'), toastEl = $('#toast'); let sh = null, toastT;
 const top1 = () => stack.at(-1), cur = () => top1()?.F, pageF = fn => stack.findLast(s => s.fn === fn)?.F;
@@ -216,9 +216,9 @@ const A = {
     if (v === 'nx') { const c = cols(e.x).map(q => q[0]), n = c[c.indexOf(k) + 1]; const t = n ? `${j}.${n}` : e.sets[+j + 1] ? `${+j + 1}.${c[0]}` : `0.${c[0]}`; return $(`[data-r="${t}"]`).focus(); }
     if (v === 'up' || v === 'dn') { F.fresh = true; const l = k === 'w' ? gear(ex(e.x).eq).on : null, u = v === 'up'; return setCell(l ? (u ? l.find(w => w > v0 + .001) ?? v0 : l.findLast(w => w < v0 - .001) ?? v0) : Math.max(0, +(v0 + (u ? 1 : -1) * STEP[k]).toFixed(2))); }
     let s = F.fresh ? '' : i.value; F.fresh = false; if (v === 'x') s = s.slice(0, -1); else if (v === '.') { if (!s.includes('.') && k !== 'r') s = (s || '0') + '.'; } else if (s.replace('.', '').length < 5) s = (s === '0' ? '' : s) + v; i.value = s; e.sets[j][k] = val(s); if (S.run) save(); },
-  runaddex() { picker(ids => { S.run.ex.push(...ids.map(newEx)); save(); back(); }); }, bodyrun() { sheet(bodySheet, { t: 'This workout', list: S.run.ex.map(e => ({ x: e.x, n: e.sets.filter(s => s.done && s.t !== 'W').length })) }, 'tall'); }, sharerun() { const r = S.run; shareText('Share workout', `${r.name}, ${md(today())}\n${clock((Date.now() - r.start) / 1000, 1)}\n\n${r.ex.filter(e => e.sets.some(s => s.done)).map(e => `${ex(e.x).name}\n${e.sets.filter(s => s.done).map(s => `- ${label(e.x, s)}`).join('\n')}`).join('\n\n')}`); },
+  runaddex() { picker(ids => { S.run.ex.push(...ids.map(x => ({ ...newEx(x), add: true }))); save(); back(); }); }, bodyrun() { sheet(bodySheet, { t: 'This workout', list: S.run.ex.map(e => ({ x: e.x, n: e.sets.filter(s => s.done && s.t !== 'W').length })) }, 'tall'); }, sharerun() { const r = S.run; shareText('Share workout', `${r.name}, ${md(today())}\n${clock((Date.now() - r.start) / 1000, 1)}\n\n${r.ex.filter(e => e.sets.some(s => s.done)).map(e => `${ex(e.x).name}\n${e.sets.filter(s => s.done).map(s => `- ${label(e.x, s)}`).join('\n')}`).join('\n\n')}`); },
   discard() { confirm1('Discard this workout?', 'The sets you logged in it are not saved.', 'Discard', () => { home(); commit('Workout discarded', () => { S.run = null; }); }); },
-  finish() { const r = S.run; if (!r || !r.ex.some(e => e.sets.some(s => s.done))) return; const id = runId(r.start); home(); commit('Workout saved', () => { const strip = ({ done, ...s }) => s; S.log = S.log.filter(l => l.id !== id); S.log.push({ id, plan: r.plan, day: r.day, date: keyOf(new Date(r.start)), at: r.start, name: r.name.trim() || 'Workout', dur: Math.round((Date.now() - r.start) / 1000), ex: r.ex.map(e => ({ x: e.x, sets: e.sets.filter(s => s.done).map(strip) })).filter(e => e.sets.length) }); if (S.keep) { const d = S.plans.find(p => p.id === r.plan)?.days.find(q => q.id === r.day); d?.ex.forEach(e => { const n = r.ex.find(q => q.id === e.id && q.x === e.x); if (n && n.sets.some(s => s.done)) e.sets = n.sets.map(strip); }); } S.run = null; }); }
+  finish() { const r = S.run; if (!r || !r.ex.some(e => e.sets.some(s => s.done))) return; const id = runId(r.start); home(); commit('Workout saved', () => { const strip = ({ done, ...s }) => s; S.log = S.log.filter(l => l.id !== id); S.log.push({ id, plan: r.plan, day: r.day, date: keyOf(new Date(r.start)), at: r.start, name: r.name.trim() || 'Workout', dur: Math.round((Date.now() - r.start) / 1000), ex: r.ex.map(e => ({ x: e.x, sets: e.sets.filter(s => s.done).map(strip) })).filter(e => e.sets.length) }); intoPlan(S, r); S.run = null; }); }
 };
 
 // ---------- typing ----------
@@ -229,7 +229,7 @@ function onField(e) {
   if (d.rs !== undefined) { sh.F.e.sets[d.rs].rest = Math.round(val(t.value)); return; }
   if (d.w) { const F = sh.F, w = +d.w; F.on = t.checked ? [...F.on, w] : F.on.filter(x => x !== w); return; }
   if (d.pick) { const F = cur(); F.sel = t.checked ? [...F.sel, d.pick] : F.sel.filter(x => x !== d.pick); const f = $('#df .go'); f.textContent = `Add ${plural(F.sel.length, 'exercise')}`; f.disabled = !F.sel.length; return; }
-  if (d.run) { S.run.name = t.value; save(); return; } if (!d.k) return; if (d.k === 'keep') { S.keep = t.checked; save(); return; }
+  if (d.run) { S.run.name = t.value; save(); return; } if (!d.k) return;
   const F = sht.contains(t) ? sh.F : cur(); if (d.k === 'd.name') { F.d.name = t.value; return; } F[d.k] = box ? t.checked : t.value;
   if (d.k === 'q') { F.lim = LIM; relist(); } if (d.k === 't' && top1().fn === noteForm) { $('#ct').textContent = `${t.value.length}/300`; $('#df .go').disabled = !t.value.trim(); } if (top1()?.fn === goalPage) $('#o1').textContent = `${num(rm({ w: val(F.w), r: val(F.r) }))} kg 1RM`;
 }
@@ -331,6 +331,7 @@ export function attachWorkout(slot, main) {
 }
 // For vault.js, which keeps the second copy.
 export { ex as exerciseOf } from './core.js';
+export const findExercises = q => { const used = inUse(), all = [...S.custom, ...LIB]; return search(all.filter(e => !e.old || used.has(e.id)), q, all); };
 export const liveWorkout = () => S, onWorkoutSaved = f => { saved = f; }, onWorkoutTaken = f => { taken = f; }, workoutDamaged = () => !!damaged;
 // True while storage holds exactly what this window last saved or read.
 export const workoutStored = () => { try { return store.getItem(workoutKey) === written; } catch { return false; } };

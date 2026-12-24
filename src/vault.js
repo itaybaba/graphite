@@ -7,7 +7,7 @@ import {makeBook, makeCloud, saveData} from './sync.js';
 import {foodParts, workoutParts} from './records.js';
 import {workoutKey, workoutFrom} from './workout/store.js';
 import {hubDb, onBuild} from './hub.js';
-import {store} from './native.js';
+import {newApp, store} from './native.js';
 
 // Some browsers refuse storage altogether, even to look at it. In the Android app this is the phone's own storage.
 const storage = store;
@@ -180,6 +180,9 @@ export function applyUpdate(asked) {
   try { if (!asked && sessionStorage.getItem('graphite.updating')===newer) return; sessionStorage.setItem('graphite.updating',newer); } catch { if (!asked) return; }
   restart();
 }
+// A newer Android app is installed by the phone, which ends this one.
+export const useNewApp = () => useSyncExternalStore(newApp.watch,newApp.get);
+export function installApp() { leave(); newApp.install(); }
 // Everything is saved first, then the page starts again.
 export function restart() { leave(); location.reload(); }
 

@@ -17,16 +17,27 @@
 .holding,.holding .tile {cursor:grabbing}
 .away .widget>* {visibility:hidden}
 .away .widget {background:#ffffff08;box-shadow:none;outline:1.5px dashed #ffffff5c;outline-offset:-1.5px}
-.away .widget::before,.away .corner {display:none}
+.away .widget::before,.away .corner,.holding .set {display:none}
 .gone {visibility:hidden}
 .corner {position:absolute;right:0;bottom:0;width:44px;height:44px;touch-action:none;cursor:nwse-resize;filter:drop-shadow(0 0 2px #000a)}
 /* It lies on the rim, clear of the words in the widget. Without the clip thin lines are drawn at both of its ends. */
 .corner::before {content:"";position:absolute;right:-1px;bottom:-1px;width:24px;height:24px;border:solid #f5f5f9;border-width:0 3px 3px 0;border-radius:0 0 21px;clip-path:inset(1px 0 0 1px)}
 .corner:active:not(:disabled) {transform:none}
+/* What it shows. The badge lies on the corner of the widget, clear of the words in it. */
+.set {position:absolute;top:-14px;right:-10px;width:44px;height:44px;display:grid;place-items:start end;padding:7px 3px;cursor:pointer}
+.set span {width:24px;height:24px;border-radius:50%;display:grid;place-items:center;background:#f5f5f9;color:#141417;box-shadow:0 0 0 2px #0d0d10}
+.set:active:not(:disabled) {transform:none}
+.size-11~.set {width:30px;height:30px;padding:0;top:-7px;right:-7px}
 /* The middle of the smallest ones is for picking them up. */
 .size-11+.corner {width:28px;height:28px}
 .ghost {position:absolute;left:0;top:0;z-index:8;scale:1.03;pointer-events:none;border-radius:20px;box-shadow:0 14px 36px #000b;transition:scale .18s var(--ease),opacity .18s;will-change:translate}
 .ghost.over {scale:.72;opacity:.72}
+/* The corner is pulled: it has the size of the finger's pull, and what it shows changes softly from one size to the next. */
+.ghost.sizing {scale:1;will-change:translate,width,height}
+.ghost.sizing .other>* {animation:other .2s ease-out}
+@keyframes other {from {opacity:0}}
+.sizing,.sizing .tile {cursor:nwse-resize}
+.sizing .away .corner {display:block;opacity:0}
 /* The held widget goes under the bar, so the words on the bin can always be read, but over the shade behind it. */
 .over-ghost {z-index:9;background:none}
 .under-ghost {height:calc(14px + var(--dock-size))}
@@ -37,4 +48,5 @@
 .bin.over {background:#d13438;color:#fff;box-shadow:none}
 
 .reduce-motion .designing .tile,.reduce-motion .ghost {transition:none}
-@media (prefers-reduced-motion:reduce) {.designing .tile,.ghost {transition:none}}
+.reduce-motion .ghost .other>* {animation:none}
+@media (prefers-reduced-motion:reduce) {.designing .tile,.ghost {transition:none} .ghost .other>* {animation:none}}

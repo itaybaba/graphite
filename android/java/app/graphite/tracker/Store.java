@@ -10,7 +10,10 @@ import java.io.IOException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
@@ -27,13 +30,17 @@ import java.util.concurrent.TimeUnit;
 final class Store {
     private static final String TAG = "GraphiteStore";
     private static final Object GONE = new Object();
+    private static final String NOTES = ".sync";
 
     private final File dir;
     /** What was on disk when the app started, read while the page is still loading. Each key is handed out once. */
     private final ConcurrentHashMap<String, String> early = new ConcurrentHashMap<>();
     private final CountDownLatch read = new CountDownLatch(1);
-    /** Changes not on disk yet. A key stays here until its newest value is written. */
-    private final ConcurrentHashMap<String, Object> pending = new ConcurrentHashMap<>();
+    /**
+     * Changes not on disk yet, in the order they are written. A key stays here until its newest value is written.
+     * The notes about some data (its key and ".sync") always come after the data itself, see change() and drain().
+     */
+    private final Map<String, Object> pending = new LinkedHashMap<>();
     private volatile boolean failed;
     private final ExecutorService writer = Executors.newSingleThreadExecutor(r -> new Thread(r, "graphite-store"));
 
@@ -54,43 +61,56 @@ final class Store {
     }
 
     String get(String key) {
-        Object waiting = pending.get(key);
+        Object waiting = waiting(key);
         if (waiting != null) return waiting == GONE ? null : (String) waiting;
         try { read.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         String first = early.remove(key);
         if (first != null) return first;
         // The write may have finished between the two looks above.
-        waiting = pending.get(key);
+        waiting = waiting(key);
         if (waiting != null) return waiting == GONE ? null : (String) waiting;
         File f = file(key);
         try { return f.isFile() ? text(f) : null; } catch (IOException e) { Log.w(TAG, "could not read " + key, e); return null; }
     }
+
+    private Object waiting(String key) { synchronized (pending) { return pending.get(key); } }
 
     /** False when the change before this one could not be written. This one is kept and tried all the same. */
     boolean put(String key, String value) { change(key, value); return !failed; }
     void remove(String key) { change(key, GONE); }
 
     private void change(String key, Object value) {
-        pending.put(key, value);
+        synchronized (pending) {
+            // Newer notes may speak of newer data, so they go to the end of the line. Newer data takes the place of the older.
+            if (key.contains(NOTES)) pending.remove(key);
+            pending.put(key, value);
+        }
         early.remove(key);
         writer.execute(this::drain);
     }
 
     private void drain() {
         boolean bad = false;
-        for (Map.Entry<String, Object> e : pending.entrySet()) {
-            String key = e.getKey();
+        // Notes that got ahead of their data would make the next start take what is missing for deleted. So once something could not
+        // be written, whatever else belongs to the same data waits too.
+        Set<String> stuck = new HashSet<>();
+        Map<String, Object> now;
+        synchronized (pending) { now = new LinkedHashMap<>(pending); }
+        for (Map.Entry<String, Object> e : now.entrySet()) {
+            String key = e.getKey(), data = key.contains(NOTES) ? key.substring(0, key.indexOf(NOTES)) : key;
             Object value = e.getValue();
+            if (stuck.contains(data)) continue;
             try {
                 File f = file(key);
                 if (value == GONE) { if (f.exists() && !f.delete()) throw new IOException("delete failed"); }
                 else write(f, (String) value);
                 // Gone from the list only if nothing newer came in meanwhile.
-                pending.remove(key, value);
+                synchronized (pending) { pending.remove(key, value); }
             } catch (IOException | RuntimeException x) {
                 // Kept in the list: the page still gets the newest value, and the next change tries again.
                 Log.e(TAG, "could not save " + key, x);
                 bad = true;
+                stuck.add(data);
             }
         }
         failed = bad;

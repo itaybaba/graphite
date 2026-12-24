@@ -17,7 +17,7 @@ import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/
 import { makeHub } from './core.js';
 import { instructions, tools } from './tools.js';
 
-export const VERSION = '0.2.8', PORT = 4190;
+export const VERSION = '0.3.0', PORT = 4190;
 const here = dirname(fileURLToPath(import.meta.url));
 const LOOP = new Set(['127.0.0.1', '::1', '::ffff:127.0.0.1']);
 const ownAddresses = () => Object.values(networkInterfaces()).flat().filter(a => a && a.family === 'IPv4' && !a.internal).map(a => a.address);

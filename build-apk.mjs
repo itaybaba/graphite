@@ -4,14 +4,14 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { randomBytes } from 'node:crypto';
+import { jdk, shell, signing } from './shell.mjs';
 import { version } from './version.mjs';
 
 const debug = process.argv.includes('--debug');
 const first = (...paths) => paths.find(p => p && existsSync(p));
 const sdk = first(process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, join(homedir(), 'Android', 'Sdk'), join(homedir(), 'AppData', 'Local', 'Android', 'Sdk'));
-const jdk = first(process.env.GRAPHITE_JDK, 'C:/Program Files/Android/Android Studio/jbr', process.env.JAVA_HOME);
 if (!sdk || !jdk) throw new Error('The Android SDK or a JDK was not found. Set ANDROID_HOME and JAVA_HOME.');
 const tools = join(sdk, 'build-tools', readdirSync(join(sdk, 'build-tools')).sort((a, b) => a.localeCompare(b, undefined, { numeric: true })).pop());
 const platform = join(sdk, 'platforms', 'android-35', 'android.jar');
@@ -31,7 +31,7 @@ const out = resolve('android/build');
 rmSync(out, { recursive: true, force: true });
 for (const d of ['assets', 'gen/app/graphite/tracker', 'classes', 'dex']) mkdirSync(join(out, d), { recursive: true });
 cpSync('dist/index.html', join(out, 'assets/index.html'));
-// When this app was built, so the app can tell whether a page from the server is newer than the one inside it.
+// When this app was built, so the app can tell whether a page from GitHub or the server is newer than the one inside it.
 writeFileSync(join(out, 'gen/app/graphite/tracker/BuildInfo.java'),
   `package app.graphite.tracker;\n\nfinal class BuildInfo {\n    static final long BUILT = ${now}L;\n    static final int VERSION_CODE = ${code};\n    static final String PAGE = "${page}";\n}\n`);
 
@@ -52,7 +52,7 @@ run(join(tools, exe('zipalign')), ['-f', '4', join(out, 'base.apk'), join(out, '
 // The signature. Android installs an update only when it is signed with the same key as the app already on the phone,
 // so the key is made once and kept outside the project, next to the server's data. Losing it means the next version
 // cannot be installed over the old one.
-const signing = resolve(process.env.GRAPHITE_SIGNING || join(homedir(), 'Graphite', 'signing')), store = join(signing, 'graphite.jks'), pass = join(signing, 'password.txt');
+const store = join(signing, 'graphite.jks'), pass = join(signing, 'password.txt');
 if (!existsSync(store)) {
   mkdirSync(signing, { recursive: true });
   writeFileSync(pass, randomBytes(24).toString('base64url'));
@@ -63,4 +63,6 @@ const apk = resolve('dist', `Graphite-${version}${debug ? '-debug' : ''}.apk`);
 run(java, ['-jar', join(tools, 'lib', 'apksigner.jar'), 'sign', '--ks', store, '--ks-pass', 'file:' + pass, '--ks-key-alias', 'graphite', '--out', apk, join(out, 'aligned.apk')]);
 run(java, ['-jar', join(tools, 'lib', 'apksigner.jar'), 'verify', apk]);
 rmSync(apk + '.idsig', { force: true });
+// What release.mjs has to know about it.
+if (!debug) writeFileSync('dist/apk.json', JSON.stringify({ file: basename(apk), code, built: now, shell }));
 console.log(`${apk}\n  version ${version} (${page}), code ${code}${debug ? ', debug' : ''}`);

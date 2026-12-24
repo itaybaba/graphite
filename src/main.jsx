@@ -3,11 +3,11 @@ import {createRoot} from 'react-dom/client';
 import {createPortal} from 'react-dom';
 import {CircleDashed, Dumbbell, House, Plus, Check} from 'lucide-react';
 import {dateKey, currentMeal, totals, nutrients, portionOf, undoChange} from './log.js';
-import {applyUpdate, currentFood, emptyHere, loadWorkout, setFood, startLater, useBackup, useFood, useUpdate, workoutEngine, workoutRunning} from './vault.js';
-import {native} from './native.js';
+import {applyUpdate, currentFood, emptyHere, installApp, loadWorkout, setFood, startLater, useBackup, useFood, useNewApp, useUpdate, workoutEngine, workoutRunning} from './vault.js';
+import {native, started} from './native.js';
 import {Food, Soon, Header} from './pages.jsx';
 import {Home} from './home/Home.jsx';
-import {byId} from './home/catalog.js';
+import {idNow, widgetOf} from './home/catalog.js';
 import {Workout} from './workout/Workout.jsx';
 import {Utensils} from './art.jsx';
 import {MicroEditor} from './micros.jsx';
@@ -121,9 +121,9 @@ function App() {
     document.addEventListener('visibilitychange',seen);
     return ()=>document.removeEventListener('visibilitychange',seen);
   },[]);
-  // A newer version from the Graphite server. It is loaded right away when the app has only just opened, and otherwise
+  // A newer version from GitHub or the Graphite server. It is loaded right away when the app has only just opened, and otherwise
   // while the app is out of sight, but never under an open sheet, the settings or a running workout.
-  const update = useUpdate();
+  const update = useUpdate(), newer = useNewApp();
   useEffect(()=>{
     if (!update) return;
     const quiet = ()=>!sheet && !settings.screen && !designing && !workoutRunning() && (workoutEngine()?.workoutIdle() ?? true);
@@ -132,6 +132,7 @@ function App() {
     document.addEventListener('visibilitychange',away);
     return ()=>document.removeEventListener('visibilitychange',away);
   },[update,sheet,settings.screen,designing]);
+  useEffect(started,[]);
   const committed = useRef(-1e9);
   function open(kind,props={}) {
     // The rest of a double tap on Add lands on whatever was under the sheet.
@@ -196,10 +197,11 @@ function App() {
   const inline = !settings.screen && tab==='Food';
   const feedback = toast && <Feedback inline={inline} notice={toast} restore={()=>commit(undoChange(currentFood(),toast.undo.before,toast.undo.after),'Restored')}/>;
   const warning = backup.mode==='opening' && emptyHere() ? <div role="status" className="warning quiet">Getting your saved data…</div> : data.temporary ? <div role="alert" className="warning">{native?'The phone could not save. Changes may be lost when the app closes. Free up some space on your phone.':'Storage unavailable. Changes will only last until you reload. Allow site storage to keep your log.'}</div>
-    : update && <div role="status" className="warning quiet update"><span>A new version of Graphite is ready.</span><button onClick={()=>applyUpdate(true)}>Update</button></div>;
+    : update && <div role="status" className="warning quiet update"><span>A new version of Graphite is ready.</span><button onClick={()=>applyUpdate(true)}>Update</button></div>
+    || newer && <div role="status" className="warning quiet update"><span>Graphite {newer} is ready. The app closes to install it.</span><button onClick={installApp}>Install</button></div>;
   return <>
     <main ref={content} className="app" hidden={!!settings.screen}>
-      <Header tab={tab} date={date} log={data.log} select={select} open={open} design={tab==='Home' && data.home?.some(item=>byId.has(item.id)) && !designing?()=>{setToast(null);design(true);}:undefined}
+      <Header tab={tab} date={date} log={data.log} select={select} open={open} design={tab==='Home' && data.home?.some(item=>widgetOf(idNow(item.id))) && !designing?()=>{setToast(null);design(true);}:undefined}
         settings={()=>{setToast(null);loadWorkout();settings.visit('settings');}}/>
       {warning}
       <div key={tab} className="page">
