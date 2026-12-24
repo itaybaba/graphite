@@ -60,7 +60,8 @@ if (native) {
   // reach, and takes a newer version of the page from it: the phone fetches the page, and only then is the app told.
   const l = link();
   if (l) shared = makeHubDb({ base: l.base, key: l.key, build: meta('graphite-build'), fetch: nativeFetch, onBuild: (b, built) => requestUpdate(l.base, b, built) });
-  if (waitingPage !== meta('graphite-build')) ready = waitingPage;
+  // The second is a page that is there already and handed over to this one, because automatic updates are off.
+  ready = [waitingPage, globalThis.graphiteNewer].find(b => b && b !== meta('graphite-build')) || '';
   onUpdated(b => builds.forEach(f => f(b)));
 } else if (meta('graphite-hub')) {
   // On a home network the server asks for a key. It comes once, after the # of the address, and is kept in this browser.

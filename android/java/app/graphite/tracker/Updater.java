@@ -50,11 +50,9 @@ final class Updater {
     private final BiConsumer<String, String> tell;
     /** The page that was fetched: index.html, and a note with its build, its time, the shell it was fetched by and whether it reports that it started. */
     private final File dir, page, note, trying, bad;
-    /** A newer page that has not been shown yet, with its note, and a mark that it has to wait until the person takes it. */
-    private final File next, nextNote, ask;
     /** The APK that was fetched: app.apk, and a note with its code and version. */
     private final File apk, apkNote;
-    private long pause;
+    private long next;
     private boolean checking;
 
     /** @param test where a test build looks instead of GitHub, or null */
@@ -64,7 +62,6 @@ final class Updater {
         this.tell = tell;
         dir = new File(app.getNoBackupFilesDir(), "app");
         page = new File(dir, "index.html"); note = new File(dir, "note"); trying = new File(dir, "trying"); bad = new File(dir, "bad");
-        next = new File(dir, "next.html"); nextNote = new File(dir, "next-note"); ask = new File(dir, "ask");
         apk = new File(dir, "app.apk"); apkNote = new File(dir, "apk-note");
     }
 
@@ -83,40 +80,16 @@ final class Updater {
 
     /** The note of the fetched page, if that belongs to this version of the app and is newer than the one built in. */
     private String[] fetched() {
-        String[] l = usable(page, note);
-        if (l == null) trying.delete();
-        return l;
-    }
-    private static String[] usable(File page, File note) {
         String[] l = lines(note);
         try { if (page.isFile() && l.length >= 3 && l[2].equals(String.valueOf(BuildInfo.VERSION_CODE)) && Long.parseLong(l[1]) > BuildInfo.BUILT) return l; }
         catch (NumberFormatException e) { Log.w(TAG, "note", e); }
         // From an older version of the app, or unreadable: the built-in page is the newer one.
-        note.delete(); page.delete();
+        note.delete(); page.delete(); trying.delete();
         return null;
-    }
-    /** The note of the newest page here, shown already or not, or null when that is the one built in. */
-    private String[] newest() {
-        String[] l = usable(next, nextNote);
-        return l == null ? fetched() : l;
-    }
-
-    /** Whether a newer page is shown by itself. If not, it waits for take(). */
-    synchronized void auto(boolean on) {
-        if (on) { ask.delete(); return; }
-        dir.mkdirs();
-        try { if (!ask.isFile()) write(ask, "1"); } catch (IOException e) { Log.w(TAG, "ask", e); }
-    }
-    /** From here on the newer page is the one to show. */
-    synchronized void take() {
-        if (usable(next, nextNote) == null) return;
-        note.delete(); trying.delete();
-        if (!next.renameTo(page) || !nextNote.renameTo(note)) Log.w(TAG, "take");
     }
 
     /** The page to show, or null for the one built in. A fetched page that failed to start three times in a row is dropped for good. */
     synchronized File pageToShow() {
-        if (!ask.isFile()) take();
         String[] l = fetched();
         if (l == null) return null;
         if (l.length < 4 || !l[3].equals("1")) return page;
@@ -137,7 +110,7 @@ final class Updater {
     synchronized void started() { trying.delete(); }
 
     synchronized boolean isNewer(String build, long time) {
-        String[] l = newest(), b = lines(bad);
+        String[] l = fetched(), b = lines(bad);
         if (b.length > 0 && b[0].equals(build)) return false;
         return !build.equals(l == null ? BuildInfo.PAGE : l[0]) && time > (l == null ? BuildInfo.BUILT : Long.parseLong(l[1]));
     }
@@ -147,16 +120,16 @@ final class Updater {
         synchronized (this) {
             if (!isNewer(build, time)) return;
             dir.mkdirs();
-            nextNote.delete();
-            write(next, html.getBytes(StandardCharsets.UTF_8));
-            write(nextNote, build + "\n" + time + "\n" + BuildInfo.VERSION_CODE + "\n" + (html.contains("<meta name=\"graphite-starts\"") ? 1 : 0) + "\n");
+            note.delete(); trying.delete();
+            write(page, html.getBytes(StandardCharsets.UTF_8));
+            write(note, build + "\n" + time + "\n" + BuildInfo.VERSION_CODE + "\n" + (html.contains("<meta name=\"graphite-starts\"") ? 1 : 0) + "\n");
         }
         tell.accept("__graphiteUpdated", "'" + build + "'");
     }
 
     /** What is ready, for a page that was not there yet when it was announced. */
     synchronized String waiting() {
-        String[] l = newest(), a = readyApk();
+        String[] l = fetched(), a = readyApk();
         try { return new JSONObject().put("page", l == null ? "" : l[0]).put("app", a == null ? "" : a[1]).toString(); }
         catch (JSONException e) { return "{}"; }
     }
@@ -167,14 +140,14 @@ final class Updater {
     void check() {
         synchronized (this) {
             long now = SystemClock.elapsedRealtime();
-            if (checking || pause != 0 && now < pause) return;
+            if (checking || next != 0 && now < next) return;
             checking = true;
         }
         new Thread(() -> {
             boolean ok = false;
             try { look(); ok = true; }
             catch (IOException | GeneralSecurityException | JSONException | RuntimeException e) { Log.w(TAG, "check: " + e); }
-            synchronized (this) { checking = false; pause = SystemClock.elapsedRealtime() + (ok ? PAUSE : RETRY); }
+            synchronized (this) { checking = false; next = SystemClock.elapsedRealtime() + (ok ? PAUSE : RETRY); }
         }, "update").start();
     }
 

@@ -7,7 +7,7 @@ import {choices, dateKey, defaultPreferences, makeBackup, number, readBackup} fr
 import {Goals, Sheet} from './sheets.jsx';
 import {MicroTargets} from './micros.jsx';
 import {loadWorkout, restart} from './vault.js';
-import {canHold, link, native, readLink, setLink} from './native.js';
+import {link, native, readLink, setLink} from './native.js';
 import {saveText} from './savefile.js';
 
 // The slider steps are shown only while sliders are on, and updates only where there are any: in the Android app.
@@ -15,7 +15,7 @@ const groupsFor = sliders=>[
   ['Tracking', ['goals','microGoals','ring','weekStart']],
   ['Quick Add', ['meal','units','showRecent','sliders',...(sliders?['calorieStep','gramStep','wheelSound']:[])]],
   ['Workout', ['autoplay']],
-  ['App', ['theme','startPage','reduceMotion',...(canHold?['autoUpdate']:[]),'privacy']]
+  ['App', ['theme','startPage','reduceMotion',...(native?['autoUpdate']:[]),'privacy']]
 ];
 const settings = {
   goals: {label:'Daily goals', icon:Target, color:'#ffad69'},

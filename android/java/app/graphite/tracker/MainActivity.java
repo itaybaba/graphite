@@ -302,10 +302,6 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void started() { updater.started(); }
         /** The build of a newer page and the version of a newer app that are ready, as JSON. */
         @JavascriptInterface public String waiting() { return updater.waiting(); }
-        /** Whether a newer page may be shown by itself, as chosen in Settings. */
-        @JavascriptInterface public void auto(boolean on) { updater.auto(on); }
-        /** The person wants the newer page now. */
-        @JavascriptInterface public void takeUpdate() { updater.take(); }
         /** Install the newer app. The first time, Android wants the person to allow that in its settings. */
         @JavascriptInterface public void install() {
             runOnUiThread(() -> {

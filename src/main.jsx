@@ -4,7 +4,7 @@ import {createPortal} from 'react-dom';
 import {CircleDashed, Dumbbell, House, Plus, Check} from 'lucide-react';
 import {dateKey, currentMeal, totals, nutrients, portionOf, undoChange} from './log.js';
 import {applyUpdate, currentFood, emptyHere, loadWorkout, setFood, startLater, useBackup, useFood, useUpdate, workoutEngine, workoutRunning} from './vault.js';
-import {canHold, holdUpdates, native, started} from './native.js';
+import {holdUpdates, native, started} from './native.js';
 import {Food, Soon, Header} from './pages.jsx';
 import {Home} from './home/Home.jsx';
 import {idNow, widgetOf} from './home/catalog.js';
@@ -127,7 +127,7 @@ function App() {
   // updates off it waits until the person says so.
   const update = useUpdate();
   const quiet = ()=>!sheet && !settings.screen && !designing && !workoutRunning() && (workoutEngine()?.workoutIdle() ?? true);
-  const hold = canHold && !preferences.autoUpdate;
+  const hold = native && !preferences.autoUpdate;
   useEffect(()=>holdUpdates(hold),[hold]);
   useEffect(()=>{
     if (!update || hold) return;

@@ -48,16 +48,35 @@ export const onUpdated = f => { fetched.add(f); };
 // `waiting` is what was already there when the page opened.
 const waiting = (() => { try { return JSON.parse(N?.waiting?.() || '{}'); } catch { return {}; } })();
 export const waitingPage = waiting.page || '';
-let app = waiting.app || '';
+// 0.32 was out as an app for a short while. It has nothing the page needs, so a phone that fetched it leaves it.
+const offered = version => version === '0.32' ? '' : version;
+let app = offered(waiting.app || '');
 const apps = new Set();
-if (N) globalThis.__graphiteApp = version => { app = version; apps.forEach(f => f()); };
-export const newApp = { get: () => app, watch: f => { apps.add(f); return () => apps.delete(f); }, install: () => N.install() };
-// With automatic updates off, the phone keeps a newer page aside until the person takes it.
-export const canHold = !!N?.auto;
-export const holdUpdates = hold => { if (canHold) N.auto(!hold); };
-export const takeUpdate = () => { if (canHold) N.takeUpdate(); };
+if (N) globalThis.__graphiteApp = version => { app = offered(version); apps.forEach(f => f()); };
+export const newApp = { get: () => app, watch: f => { apps.add(f); return () => apps.delete(f); }, install: () => { takeApp(); N.install(); } };
+
+// ---------- automatic updates off ----------
+// The phone itself always starts the newest page it has. So with automatic updates off this page leaves a copy of
+// itself in the phone's storage, and a newer one that was not asked for hands over to that copy (src/handover.js).
+const held = 'graphite.held', heldPage = 'graphite.held.page', heldApp = 'graphite.held.app';
+export function holdUpdates(hold) {
+  if (!N) return;
+  const build = document.querySelector('meta[name="graphite-build"]').content;
+  N.remove(heldApp);
+  N.auto?.(true); // the app 0.32 could hold a page back itself: it no longer has to
+  if (!hold) { if (N.get(held)) { N.remove(held); N.remove(heldPage); } }
+  else if (N.get(held) !== build) {
+    const copy = document.documentElement.cloneNode(true);
+    copy.querySelector('#root').replaceChildren();
+    N.put(heldPage, '<!doctype html>\n' + copy.outerHTML);
+    N.put(held, build);
+  }
+}
+// The person wants the newer page, or the newer app with the page inside it.
+export const takeUpdate = () => { N?.remove(held); };
+const takeApp = () => { N.put(heldApp, app); };
 // Tells the phone that this version of the page works. One that never says so is dropped after three tries.
-export const started = () => N?.started?.();
+export const started = () => { N?.started?.(); if (globalThis.graphiteNewer) N.remove('graphite.held.tries'); };
 
 // ---------- files ----------
 // Saves text as a file the person chooses a place for. Resolves when it is saved or they changed their mind.

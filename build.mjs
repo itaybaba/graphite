@@ -28,6 +28,7 @@ const licenses = await Promise.all(['react','react-dom','scheduler','lucide-reac
   .map(async name => name+'\n'+await source('node_modules/'+name+'/LICENSE')));
 licenses.push('react-native-body-highlighter (muscle map shapes)\n'+await source('src/workout/body-LICENSE.txt'));
 licenses.push('TinyTrain (exercise list)\n'+await source('src/workout/tinytrain-LICENSE.txt'));
+const handover = (await source('src/handover.js')).replace(/^\/\/.*\n/gm,'').trim();
 const page = id => `<!doctype html>
 <html lang="en">
 <head>
@@ -40,6 +41,7 @@ const page = id => `<!doctype html>
 <title>Graphite ${version} · Food</title>
 <meta name="graphite-build" content="${id}">
 <meta name="graphite-starts" content="1">
+<script>${handover}</script>
 <style>${css}</style>
 <script>document.fonts.load('16px Inter') // start on the font now, so the first screen is drawn once, in the right font</script>
 </head>
