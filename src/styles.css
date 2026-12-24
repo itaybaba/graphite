@@ -19,6 +19,12 @@
   --focus:#a4ceff;
   --heat:#ffab61;
   --paper:#090a0d;
+  /* The Workout shadow root uses the same fills as the rest of the app. */
+  --page:radial-gradient(ellipse 500px 460px at 73% -115px,#303139,#17181d 54%,transparent 100%);
+  --card:linear-gradient(140deg,#1f2025,#191a1e 76%);
+  --feature:linear-gradient(145deg,#292a31,#1e1f24 70%);
+  --glass:linear-gradient(146deg,#ffffff13,#ffffff05 75%),#292a2f91;
+  --primary:linear-gradient(170deg,#fff,#e9e9ef);
   --width:476px;
   --gutter:clamp(14px,4.1vw,20px);
   --inset:clamp(16px,4.8vw,22px);
@@ -37,6 +43,25 @@
   scrollbar-color:#53535c var(--paper);
   scrollbar-width:thin;
 }
+:root[data-theme=dusk] {
+  --ink:#f5f3ff;
+  --sub:#cccde8;
+  --quiet:#b7bada;
+  --line:#ccceff2e;
+  --focus:#a9c9ff;
+  --heat:#ffc8ad;
+  --paper:#0d1123;
+  --page:radial-gradient(ellipse 510px 480px at 80% -98px,#393d65,#1d2240 55%,transparent);
+  --card:linear-gradient(135deg,#212744,#191e35 82%);
+  --feature:linear-gradient(130deg,#30345a,#202644 75%);
+  --glass:linear-gradient(145deg,#d8d0ff21,#b6baff08 75%),#252b50b8;
+  --primary:linear-gradient(160deg,#d2ccff,#b6a4ff);
+  --lilac:#c9baff;
+  --banner-shade:linear-gradient(90deg,#292f52 22%,#292f5200 56%);
+  --selected-card:linear-gradient(140deg,#494471,#323558 76%);
+  --panel:linear-gradient(145deg,#2d3354,#191e36 75%);
+  --floating:linear-gradient(160deg,#292f50f5,#171d36f5);
+}
 * {box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 [hidden]{display:none!important}
 body,h1,h2,p {margin:0}
@@ -53,7 +78,7 @@ b,strong {font-weight:680}
 /* The log, notices and floating dock share the same viewport. */
 #root {
   position:relative;isolation:isolate;margin:auto;height:100vh;height:100dvh;
-  background:radial-gradient(ellipse 500px 460px at 73% -115px,#303139,#17181d 54%,transparent 100%),var(--paper);
+  background:var(--page),var(--paper);
 }
 .app {
   max-width:var(--width);height:calc(100% - var(--dock-size));margin:auto;overflow:auto;overscroll-behavior-y:contain;
@@ -77,7 +102,7 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
 .page>.surface+.surface {margin-top:var(--gap)}
 .actions {gap:10px;margin-left:auto}
 .surface,.glass {position:relative;isolation:isolate;border-radius:var(--radius)}
-.surface {background:linear-gradient(140deg,#1f2025,#191a1e 76%)}
+.surface {background:var(--card)}
 .surface::before,.glass::before {
   position:absolute;content:"";inset:0;padding:1px;border-radius:inherit;pointer-events:none;
   background:linear-gradient(144deg,#ffffff20,#ffffff06 59%,#ffffff0a);
@@ -85,7 +110,7 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
   mask-composite:exclude;
 }
 .glass {
-  background:linear-gradient(146deg,#ffffff13,#ffffff05 75%),#292a2f91;
+  background:var(--glass);
   backdrop-filter:blur(24px) saturate(145%);
   border-radius:100px;
 }
@@ -268,7 +293,7 @@ h2 {font-weight:640;font-size:1.375rem;line-height:1.2;letter-spacing:-.031em}
 .calendar [aria-pressed=true] span {background:var(--ink);color:#141415}
 
 .primary,.remove {min-height:49px;border-radius:30px;font-weight:710;font-size:15px}
-.primary {width:100%;background:linear-gradient(170deg,#fff,#e9e9ef);color:#141416;box-shadow:inset 0 1px 1px #fffd,inset 0 -2px 3px #0002,0 4px 20px #0002}
+.primary {width:100%;background:var(--primary);color:#141416;box-shadow:inset 0 1px 1px #fffd,inset 0 -2px 3px #0002,0 4px 20px #0002}
 .app:has(.empty) {display:flex;flex-direction:column}
 .page:has(.empty) {display:grid;flex:1 0 auto}
 .empty {padding:16px 0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center}
@@ -629,7 +654,7 @@ input::placeholder {color:#b7b7c1;opacity:1}
   --space:clamp(10px,calc(6svh - 32px),24px);
   container:nutrition / inline-size;
   padding:0 var(--inset);
-  background:linear-gradient(145deg,#292a31,#1e1f24 70%);
+  background:var(--feature);
 }
 .macro-amount {display:flex;align-items:baseline;justify-content:space-between;gap:5px}
 .macro-grams,.nutrient-input {font-variant-numeric:tabular-nums}
@@ -798,6 +823,27 @@ input::placeholder {color:#b7b7c1;opacity:1}
   *,*::before,*::after,*::backdrop {animation:none!important;transition:none!important;scroll-behavior:auto!important}
 }
 .warning.quiet {color:var(--sub)}
+/* Dusk uses lilac for actions and progress, leaving goal and warning colors distinct. */
+[data-theme=dusk] .calorie-ring[data-state=open] {--progress:var(--lilac)}
+[data-theme=dusk] .calorie-track {stroke:#b8b7f235}
+[data-theme=dusk] .calorie-ring[data-state=open] .remainder span {color:var(--sub)}
+[data-theme=dusk] .add {color:var(--lilac);background-color:#bdaaff19}
+[data-theme=dusk] [aria-pressed=true] .day-label,
+[data-theme=dusk] .selection {background:linear-gradient(145deg,#514978,#373761);box-shadow:inset 0 0 0 1px #c9baff4d}
+[data-theme=dusk] .return-today::before {background:var(--heat);box-shadow:none}
+[data-theme=dusk] .calendar [aria-current=date] {color:var(--heat)}
+[data-theme=dusk] .calendar [aria-pressed=true] span {background:var(--lilac)}
+[data-theme=dusk] .dock,[data-theme=dusk] .design-bar .more,[data-theme=dusk] .toast {background:var(--floating)}
+[data-theme=dusk] .tab {color:var(--quiet)}
+[data-theme=dusk] .tab[aria-current] {color:var(--ink)}
+[data-theme=dusk] .quick,[data-theme=dusk] .push-icon {background:var(--primary)}
+[data-theme=dusk] dialog {background:var(--panel)}
+[data-theme=dusk] .keyboard {background:#161b32}
+[data-theme=dusk] .nutrient-summary .nutrient-groups {background:var(--paper);box-shadow:0 0 0 3px #202644}
+[data-theme=dusk] .widget {--now:var(--lilac);--before:#999ec1}
+[data-theme=dusk] .gallery-grid .widget {background:var(--feature)}
+[data-theme=dusk] .widget .over {background:linear-gradient(transparent,#191e35f5 24px)}
+
 /* The message about an update, in the middle of the screen */
 dialog.popup {inset:0;translate:none;margin:auto;width:min(100% - 44px,348px);height:fit-content;max-height:calc(100dvh - 48px);border-radius:30px;box-shadow:inset 0 1px .5px #ffffff4d,inset 1px 0 .5px #ffffff20,inset -1px 0 .5px #ffffff20,0 18px 68px #000a}
 dialog.popup[open] {display:flex;flex-direction:column;animation:popup .2s var(--ease)}

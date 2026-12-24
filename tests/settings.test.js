@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {currentMeal, defaultPreferences, initialGoals, makeBackup, meals,
+import {choices, currentMeal, defaultPreferences, initialGoals, makeBackup, meals,
   portionOf, preferencesFor, readBackup, readData, weekDates, weekOf, weekdays} from '../src/log.js';
 import {microGoal, micros} from '../src/nutrients.js';
 import {blankWorkout, validWorkout} from '../src/workout/store.js';
@@ -79,6 +79,7 @@ test('malformed backups cannot be restored',()=>{
     {log:[{...data.log[0],date:'2026-02-31'}]},
     {log:[{...data.log[0],perServing:{Calories:'one'}}]},
     {preferences:{...data.preferences,startPage:'Unknown'}},
+    {preferences:{...data.preferences,theme:'Unknown'}},
     {microGoals:{Iron:0}},{microGoals:{Other:4}},{microGoals:null},
     {workout:null},{workout:'none'},{workout:{...blankWorkout(),plans:'none'}}
   ]) {
@@ -115,6 +116,15 @@ test('the Autoplay button is hidden and the theme is Graphite unless changed, an
   assert.equal(preferencesFor({autoUpdate:false}).autoUpdate,false);
   const {autoplay,theme,autoUpdate,...older}=data.preferences;
   assert.deepEqual(readBackup(JSON.stringify({...JSON.parse(makeBackup(data)),preferences:older})),data);
+});
+
+test('Dusk survives reopening the app and restoring a backup without changing other data',()=>{
+  assert.deepEqual(choices.theme,['Graphite','Dusk']);
+  const dusk={...data,preferences:{...data.preferences,theme:'Dusk'}};
+  assert.deepEqual(readBackup(makeBackup(dusk)),dusk);
+  globalThis.localStorage={getItem:()=>JSON.stringify(dusk)};
+  try { assert.deepEqual(readData(),dusk); }
+  finally { delete globalThis.localStorage; }
 });
 
 test('the message after an update tells what changed since the version this device had',()=>{
