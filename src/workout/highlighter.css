@@ -1,0 +1,297 @@
+/* Highlighter in the Workout tab. What yellow, ink and grey mean is in ../highlighter.css, and so are the colors.
+   The body is a drawing on paper: outlines, with the trained muscles colored in by the marker. Its parts are <use> copies,
+   so their colors go in as custom properties, with the ones of Graphite as the fallback. */
+.mu,.nb {stroke:var(--s,none);stroke-width:var(--sw,0);vector-effect:non-scaling-stroke;stroke-linejoin:round}
+.nb {fill:var(--nb,#31323a)}
+
+:host([data-theme=highlighter]) {
+  color-scheme:light;
+  --green:var(--ink);
+  --red:var(--alarm);
+  --soft:var(--wash);
+  --page:none;
+
+  h1,h2,h3,b {font-weight:700;letter-spacing:-.03em}
+  small {font-weight:500;letter-spacing:-.018em}
+  ::placeholder {color:var(--quiet)}
+  ::selection {background:var(--mark);color:var(--ink)}
+  button:active:not(:disabled) {transform:none;opacity:.6}
+  .ico {stroke-linecap:square;stroke-linejoin:miter;stroke-width:2.1}
+  .dc::before,.nt::before,.gc::before,.pc>button:first-child::before,.mm p::before,.pop::before,#ban .cov::before,.run::before,
+  .fl::before,.pill::before,#dh .ib::before,.bk .ib::before,.sg::before,.ol::before {content:none}
+
+  /* ---------- buttons ---------- */
+  .ib {border-radius:9px}
+  .ib sup,.fl sup {border-radius:5px;color:#fff;font-weight:700}
+  #dh .ib,.bk .ib,.ib.sq,.pill,.sg,.ol {background:var(--wash);border-radius:9px}
+  .pill,.sg,.ol {font-weight:650;letter-spacing:-.02em}
+  .cx .ico,.cx.wh .ico {border-radius:7px;background:var(--wash);color:var(--ink)}
+  .st1 .ico {fill:var(--mark);color:var(--ink)}
+  #dh .st1 {color:var(--ink)!important}
+  .tx {font-weight:650;letter-spacing:-.02em}
+  .go,#dh .tx:not(.dim) {background:var(--ink);color:#fff;font-weight:650;font-size:1rem;letter-spacing:-.02em;box-shadow:none;border-radius:12px}
+  #dh .tx:not(.dim) {border-radius:9px;font-size:.9375rem}
+  .go {min-height:52px}
+  .go.gy,.ap .go {background:var(--wash);color:var(--ink);box-shadow:none}
+  .go:disabled {background:var(--grey);color:var(--sub);box-shadow:none}
+  .fl {border-radius:12px;background:var(--wash)}
+  .fl.on {background:var(--mark);color:var(--ink)}
+
+  /* ---------- the body ---------- */
+  .fig {--c:#fff;--nb:#e3e5e9;--s:#979aa4;--sw:.9px}
+  use.m1 {--c:#fff9b0;--s:#676a74}
+  use.m2 {--c:#fff470;--s:#3a3b42;--sw:1.1px}
+  use.m3 {--c:var(--mark);--s:var(--ink);--sw:1.3px}
+  .th {border-radius:10px;background:var(--wash)}
+  .th.rnd {border-radius:10px;color:var(--ink)}
+  .th .fig {--sw:.7px}
+  .th use.m3 {--sw:1.1px}
+  .cov.big {background:var(--wash)}
+
+  /* ---------- the plan ---------- */
+  /* The name is a headline on the paper, over a strip with the body. When the banner folds up (--y goes from 0 to 74px)
+     the name moves onto the strip, and the strip covers the body for it. */
+  #ban .cov {height:86px;margin-top:50px;justify-content:space-evenly;border-radius:var(--radius);background:var(--wash)}
+  #ban .cov::after {background:linear-gradient(90deg,#f0f1f3 84%,#f0f1f300);inset-inline-end:-20%;transform:translateX(min(0px,calc(var(--y)*9 - 101%)))}
+  #bt {top:4px;height:56px;padding:0}
+  #bt h2 {font-size:clamp(1.25rem,6.6vw,1.625rem);font-weight:800;letter-spacing:-.045em;line-height:1.3;text-shadow:none;padding-left:calc(var(--y)*.19)}
+  #bt .pill {margin-right:calc(var(--y)*.13);background:var(--paper);box-shadow:inset 0 0 0 1.5px var(--ink)}
+  .days {gap:0;padding-top:6px}
+  .dc {border-radius:0;background:none;border-bottom:1px solid var(--line)}
+  .dc:last-child {border-bottom:1.5px solid var(--ink)}
+  .dm b {font-size:1.0625rem;font-weight:650;letter-spacing:-.028em}
+  .dc em,.dd small em {background:none;border-radius:0;padding:0;margin:0 0 1px;font-weight:700;font-size:.8125rem;letter-spacing:-.005em}
+  .dc .dm i {right:4px;font-weight:500}
+  .dc .ib {color:var(--ink);margin-right:-10px}
+  .grip {color:var(--quiet)}
+  .dc .grip {margin-left:-14px}
+  /* The day it is turn for: the marker went over the whole row */
+  .dc.on {isolation:isolate;border-color:transparent}
+  .dc.on::before {content:"";position:absolute;z-index:-1;inset:3px -5px 2px;padding:0;border-radius:4px;background:var(--mark);mask:none;transform:skewX(-4deg)}
+  .dc.on .th {background:var(--paper)}
+  .dc.on :is(small,i),.dc.on .grip {color:var(--ink)}
+  .lim {padding-inline:var(--gutter)}
+  .run {border-radius:12px;background:var(--mark);backdrop-filter:none;box-shadow:0 6px 20px #09090b38;padding:7px 7px 7px 16px}
+  .run b {font-weight:700}
+  .run span {font-weight:600}
+  .run .go {min-height:46px;border-radius:9px}
+  .st .go {flex:1;background:var(--mark);color:var(--ink);font-weight:700;font-size:1.0625rem;box-shadow:0 6px 20px #09090b38}
+  .st .fl {background:var(--paper);backdrop-filter:none;box-shadow:0 6px 20px #09090b38}
+  .none h2 {font-size:1.5rem;font-weight:800;letter-spacing:-.045em}
+
+  /* ---------- a day ---------- */
+  .dd h3 {font-size:1.625rem;font-weight:800;letter-spacing:-.045em}
+  .dd small em {margin-right:7px}
+  .dd .er {border-bottom:1px solid var(--line)}
+  .dd .grip {margin-left:-14px}
+  .dd .addx {margin-left:22px}
+  .dd .addx.bin {margin-left:0;padding-left:22px}
+  .tw>.ico {border-radius:8px;color:#fff;stroke-width:3.2}
+  .er.ss::before,.ed.ss::before,.sl .ss::before {border-radius:0}
+  .addx span:first-child {border-radius:10px}
+  .addx b {font-size:1.0625rem;font-weight:650}
+  .addx.bin {border-radius:12px;background:#ffe4eb;box-shadow:0 10px 28px #09090b2e}
+  .addx.bin small {color:inherit}
+  .addx.over {background:var(--alarm);box-shadow:0 10px 28px #09090b2e}
+  .lift {border-radius:12px;border-color:transparent!important;background:var(--paper)!important;box-shadow:0 10px 30px #09090b3d}
+
+  /* ---------- pages and forms ---------- */
+  #dlg::backdrop {background:#fff}
+  #dh h1 {font-size:1.5rem;font-weight:800;letter-spacing:-.045em}
+  #dh h1.mid,#dlg.cf h1 {font-size:1.1875rem;letter-spacing:-.035em}
+  .pc>button:first-child {border-radius:var(--radius);background:var(--wash)}
+  .pc .cov::after {background:linear-gradient(#f0f1f300,#f0f1f3f2 74%)}
+  .pc b {font-size:1.375rem;font-weight:800;letter-spacing:-.045em}
+  .pc small {color:var(--sub)}
+  .pc em {left:8px;padding:4px .9em;border-radius:0;background:var(--stroke);font-weight:700;letter-spacing:0;color:var(--ink)}
+  .nm,.dn {border-bottom:1.5px solid var(--ink)}
+  .nm input,.dn input {font-weight:750;letter-spacing:-.04em}
+  .nm input {font-size:1.625rem}
+  .dn input {font-size:1.25rem}
+  .nm:focus-within,.dn:has(input:focus) {box-shadow:inset 0 -1.5px var(--ink)}
+  .rw>span,.tg,.pk,.rd1,.wr {font-weight:600;letter-spacing:-.025em}
+  .rw b {font-weight:500;letter-spacing:-.02em}
+  .rw .ico {color:var(--ink)}
+  .ta>span {font-size:.875rem;font-weight:600;color:var(--ink)}
+  .ta input,.sr input,.iv input {border:0;border-radius:0;background:none;box-shadow:inset 0 -1.5px var(--ink)}
+  .ta input {padding:8px 1px 10px}
+  .ta textarea,.bigt {border:0;border-radius:10px;background:var(--wash)}
+  .sr input:focus,.iv input:focus,.ta input:focus {outline:0;background:var(--tint);box-shadow:inset 0 -3px var(--ink)}
+  [role=switch] {width:48px;border-radius:8px;padding:5px;background:var(--paper);box-shadow:inset 0 0 0 2px var(--quiet);transition:background-color .2s,box-shadow .2s}
+  [role=switch]::after {width:18px;height:18px;border-radius:4px;background:var(--quiet);box-shadow:none}
+  [role=switch]:checked {background:var(--mark);box-shadow:inset 0 0 0 2px var(--ink)}
+  [role=switch]:checked::after {background:var(--ink);transform:translateX(20px)}
+  .dn button:first-child {border-radius:9px;background:var(--wash);font-weight:700}
+  .ed {padding:20px 0 6px;border-bottom:1.5px solid var(--ink)}
+  .ed header b {font-size:1.0625rem;font-weight:650}
+  .sw .th {border-radius:11px}
+  .sw .ib {border-radius:14px;background:var(--ink) padding-box;color:#fff}
+  .sr>button {border-radius:9px;background:var(--wash)}
+  .sr input {font-weight:650}
+  .sr label {font-weight:500}
+  .tW {color:var(--sub)}
+  .tD {color:var(--ink)}
+  .sb>button,.sb span {border-radius:10px}
+  .sb>button {font-weight:600}
+  .de .addx {margin-top:16px}
+  .ap span {font-weight:500}
+  .ap .go {font-size:.875rem;font-weight:650}
+  .pk,.op button {position:relative;isolation:isolate}
+  .pk {padding:0 14px}
+  .pk[aria-pressed=true] {font-weight:700;border-color:transparent}
+  .pk[aria-pressed=true]::before,.op [aria-pressed=true]::after {content:"";position:absolute;z-index:-1;inset:5px 5px;border-radius:3px;background:var(--mark);transform:var(--slant)}
+
+  /* ---------- the exercise list ---------- */
+  .find {border-radius:10px}
+  .find input::-webkit-search-cancel-button {border-radius:6px;background-color:var(--sub)}
+  .chips button,.kd button {border-radius:9px;font-weight:600;color:var(--ink)}
+  .chips .on,.kd [aria-pressed=true] {background:var(--mark);color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--ink)}
+  .lh b {font-weight:650}
+  .lh .ico {color:var(--ink)}
+  .xr {border-top:1px solid var(--line)}
+  .xr .ib {color:var(--ink)}
+  .cb input,.rd1 input {border:2px solid var(--quiet)}
+  .cb input {border-radius:7px}
+  .cb input:checked {border-color:var(--ink);background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23fff' stroke-width='3.4' stroke-linecap='square'%3E%3Cpath d='m6.500 12.500 3.500 3.500L17.500 8.500'/%3E%3C/svg%3E")}
+  .fr {border-radius:10px}
+  .fr.on {background:var(--wash)}
+  .fr.on .th {background:var(--paper)}
+  .fr b {font-weight:600}
+  .fr b .ico {color:var(--ink)}
+  .sc h3 {font-weight:600}
+  .seg,.rng {background:var(--wash);border-radius:10px;padding:3px}
+  .seg button,.rng button {position:relative;isolation:isolate;border-radius:0;font-weight:550}
+  .seg [aria-selected=true],.rng [aria-pressed=true] {background:none;box-shadow:none;font-weight:700}
+  .seg [aria-selected=true]::before,.rng [aria-pressed=true]::before {content:"";position:absolute;z-index:-1;inset:3px 5px;border-radius:3px;background:var(--mark);transform:var(--slant)}
+
+  /* ---------- one exercise ---------- */
+  .ti h1,.gp h1 {font-size:1.875rem;font-weight:800;letter-spacing:-.05em;line-height:1.08}
+  .tb3 {gap:0;border-bottom:1.5px solid var(--ink)}
+  .tb3 button {isolation:isolate;font-weight:600}
+  .tb3 [aria-selected=true] {font-weight:700}
+  .tb3 [aria-selected=true]::after {z-index:-1;inset:9px 12px;height:auto;border-radius:3px;background:var(--mark);transform:var(--slant)}
+  .hi h3 {font-size:1.125rem}
+  td {border-color:var(--line)}
+  th {font-weight:500}
+  .pt b {font-size:1.75rem;font-weight:800;letter-spacing:-.05em}
+  .ch text {font-weight:500}
+  .gl {stroke:#09090b1a}
+  .gg {stroke:#09090b94}
+  .xh {stroke:#09090b59}
+  .pl {stroke:var(--ink)}
+  .ch circle {fill:var(--mark);stroke:var(--ink);stroke-width:2}
+  .mm {padding-top:18px}
+  .mm p {border-radius:0;background:none;border-top:1.5px solid var(--ink);padding:9px 0}
+  .mm b {font-size:1.25rem;font-weight:750;letter-spacing:-.04em}
+  .gd h3 {font-size:1.1875rem}
+  .gd li {color:var(--ink)}
+  .gd li::before {font-weight:750}
+  .gd a {text-decoration:underline;text-underline-offset:3px}
+  .eqp span {border-radius:9px}
+  .pr>button,.pr>p {font-weight:600;letter-spacing:-.025em}
+  .pr>.b>b {color:var(--sub)}
+  .pr .ico {color:var(--ink)}
+  .gc {border-radius:12px;background:var(--wash)}
+  .gc em {font-weight:800;letter-spacing:-.05em}
+  .gc[aria-pressed=true],.gc[data-own=true] {background:var(--mark);box-shadow:inset 0 0 0 1.5px var(--ink)}
+  .ow input {border:0;border-radius:8px;background:var(--paper);font-weight:650}
+  .nt {border-radius:0;background:none;border-bottom:1px solid var(--line);padding:2px 0 14px;margin-bottom:6px}
+  .di {border-radius:9px;font-weight:600}
+
+  /* ---------- training ---------- */
+  /* One stroke per exercise: grey is to come, yellow is this one, ink is done */
+  .segs button::before {inset:16px 1px auto;height:10px;border-radius:2px;background:var(--grey);transform:var(--slant)}
+  .segs .now::before {background:var(--mark);box-shadow:inset 0 0 0 1.5px var(--ink)}
+  .segs .ok::before {background:var(--ink)}
+  .segs .ok.now::before {box-shadow:0 0 0 3px var(--mark)}
+  .segs .now::after {content:none}
+  .wt h1 {font-size:1.5rem;font-weight:800;letter-spacing:-.045em;line-height:1.12}
+  .wt h1 em {font-weight:650;letter-spacing:-.02em}
+  .gr .gh {font-weight:500}
+  .gr>div {border-radius:0}
+  .gr input {font-weight:650;letter-spacing:-.045em;color:var(--sub);border-radius:6px}
+  .gr .dn1 input,.gr .act input {color:var(--ink)}
+  .gr .act input {font-weight:800}
+  .gr input:focus {outline-width:2.5px}
+  .gr input::selection {background:var(--ink);color:#fff}
+  .gr .act {position:relative;isolation:isolate;background:none;box-shadow:none}
+  .gr .act::before {content:"";position:absolute;z-index:-1;inset:2px 0;border-radius:4px;background:var(--mark);transform:skewX(-7deg)}
+  .ck .ico {border-radius:8px;color:#0000;background:none;box-shadow:inset 0 0 0 2px var(--quiet);stroke-width:3.2}
+  .act .ck .ico {background:var(--paper);box-shadow:inset 0 0 0 2px var(--ink);color:#b4b7bf}
+  .ck[aria-pressed=true] .ico {background:var(--ink);box-shadow:none;color:#fff}
+  .gr .ad {color:var(--quiet);font-weight:600}
+  .ad .tx,.wt .tx {font-weight:600}
+  .rst {border-radius:12px;background:var(--tint)}
+  .rst i {background:var(--mark)}
+  .rst b {font-size:clamp(2.25rem,calc(24vw - 40px),3.375rem);font-weight:800;letter-spacing:-.06em}
+  .rst span {font-weight:650}
+  .rst button {border-radius:9px;background:var(--paper);font-weight:700}
+  .wk1 {background:var(--wash)}
+  .wk1 i {background:var(--grey)}
+  .kp {background:#e2e4e9;border:0;gap:6px;padding-inline:8px}
+  .kp button {border-radius:8px;background:var(--paper);box-shadow:0 1px #09090b2e;font-size:1.375rem;font-weight:600}
+  .kp .pm {background:#c9ccd4;font-size:1rem;font-weight:650}
+  .kp button:active:not(:disabled) {background:var(--mark)}
+  .wc h1 {font-size:clamp(1.25rem,calc(10vw - 9px),1.875rem);font-weight:800;letter-spacing:-.05em}
+  /* Done: the one line of the app that gets the marker as a treat */
+  .wc:has(.ib) h1 {margin-left:-.3em;padding:.08em .5em .12em;background:var(--stroke)}
+  .rn input {font-weight:600;border-radius:0}
+  dl {padding-block:14px 20px;border-block:1.5px solid var(--ink);margin:8px 0 22px;padding-bottom:12px}
+  dt {font-weight:500}
+  dd {font-size:1.3125rem;font-weight:750;letter-spacing:-.05em}
+  .xc {font-size:1.25rem}
+  .es {border-top:1px solid var(--line)}
+
+  /* ---------- sheets, menus, messages ---------- */
+  #sht {background:var(--paper);border-radius:18px 18px 0 0;box-shadow:0 -10px 44px #09090b30}
+  #sht.mid {border-radius:18px;box-shadow:0 20px 60px #09090b52}
+  #sht::backdrop {background:#09090b99;backdrop-filter:none}
+  .grab {background:#c3c6cd;border-radius:2px}
+  .sc {scrollbar-color:#b4b7bf transparent}
+  .sh h1 {font-size:1.25rem;font-weight:800;letter-spacing:-.04em}
+  .sh>span:last-child .ib,.sh>.ib:last-child {border-radius:13px;background:var(--wash) padding-box}
+  .ib.sm {color:var(--ink)}
+  .ifo {border-radius:10px;background:var(--wash)}
+  .sc.op {border-radius:0;background:none;border-block:1.5px solid var(--ink)}
+  .op button {text-align:start;font-weight:600;letter-spacing:-.025em;padding:6px 14px}
+  .op button+button::before {inset-inline:0}
+  .op [aria-pressed=true] {background:none;font-weight:700}
+  .sl b,.wl b {font-weight:600}
+  .sl button {border-radius:10px;background:var(--wash);box-shadow:0 0 0 3px var(--paper)}
+  .sl [aria-pressed=true] {background:var(--ink);color:#fff}
+  .wl .on {background:var(--wash)}
+  .wl .on .th {background:var(--paper)}
+  .wl button .ico {color:var(--ink)}
+  .iv b {font-weight:700}
+  .iv input {font-weight:650}
+  .tips b {font-weight:700}
+  .ask h1 {font-size:1.375rem;font-weight:800;letter-spacing:-.045em;line-height:1.2}
+  .ask>div {gap:8px}
+  .ask>div .tx {flex:1 1 auto;min-height:48px;padding:0 10px;border-radius:10px;background:var(--wash);color:var(--ink)!important}
+  .ask>div .tx:not(.dim,.red) {background:var(--ink);color:#fff!important}
+  .ask>div .tx.red {background:#ffe4eb;color:var(--alarm)!important}
+  .pn li {border-radius:10px;background:var(--wash);box-shadow:none}
+  .pw {border-radius:0;padding:1px .8em 2px;background:var(--stroke);color:var(--ink);letter-spacing:-.01em}
+  .pop {border-radius:12px;background:var(--paper);box-shadow:0 0 0 1px #09090b1c,0 12px 40px #09090b42}
+  .pop button {border-radius:8px;font-weight:600;letter-spacing:-.025em}
+  .pop .ico,.pop .bl,.pop h2 .ib {color:var(--ink)!important}
+  #toast {border-radius:12px;background:var(--ink);color:#fff;box-shadow:0 8px 24px #09090b3d}
+  #toast button {color:var(--mark)}
+}
+@media (min-width:540px) and (min-height:620px) {
+  :host([data-theme=highlighter]) #sht {border-radius:18px}
+}
+/* Beside the column on a large screen, the same grey as around the rest of the app */
+@media (min-width:540px) and (min-height:620px), (hover:hover) and (min-height:955px) {
+  :host([data-theme=highlighter]) #dlg::backdrop {background:#d9dbe0}
+}
+@media (hover:hover) {
+  :host([data-theme=highlighter]) {
+    .go:hover:not(:disabled) {filter:none;opacity:.86}
+    .ib:hover,.chips button:hover,.kd button:hover,.sb button:hover {background-color:var(--grey)}
+    .chips .on:hover,.kd [aria-pressed=true]:hover {background-color:var(--mark)}
+    .pop button:hover {background-color:var(--wash)}
+    .dc .ib:hover,.wf>.ib:hover,.cx:hover,.xr .ib:hover {background-color:#09090b14}
+    .sw .ib:hover {background-color:#2b2c31}
+  }
+}
